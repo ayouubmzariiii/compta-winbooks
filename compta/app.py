@@ -43,7 +43,9 @@ URL = agent.safe_url(args.url) if args.url else ""  # refuses plain http on the 
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"} | ({urlsplit(URL).netloc} if URL else set())
 MAX_FOLDER = 450_000_000
 COOKIE, SETUP = "compta", {"code": secrets.token_hex(4)}
-OPEN = {"/", "/logo.svg", "/api/session", "/api/login", "/api/setup"}
+OPEN = {"/", "/logo.svg", "/api/session", "/api/login", "/api/setup", "/api/ask", "/api/ask/wait", "/api/enter"}
+# once linked, the work is done on the website only: two places giving numbers would end in double entries
+LOCKED = ("/api/docs/", "/api/upload/", "/api/export/", "/api/cancel/", "/api/companies", "/api/company/", "/api/winbooks/", "/api/refresh/", "/api/import")
 ADMIN = ("/api/settings", "/api/users", "/api/companies", "/api/company/", "/api/connector", "/api/winbooks/")
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 store = Store(args.data)
@@ -68,6 +70,8 @@ async def guard(request: Request, call_next):
                 return JSONResponse({"error": "Connectez-vous."}, 401)
             if path.startswith(ADMIN) and not user["admin"]:
                 return JSONResponse({"error": "Réservé au responsable."}, 403)
+    elif request.method != "GET" and path.startswith(LOCKED) and agent.config(store.data):
+        return JSONResponse({"error": "Ce PC est relié au site : le travail se fait sur le site."}, 409)
     r = await call_next(request)
     r.headers["Content-Security-Policy"] = "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
     r.headers["X-Content-Type-Options"] = "nosniff"
@@ -114,8 +118,11 @@ def session(request: Request):
 
 
 def opened(request: Request, name, password):
-    token = auth.login(store, name, password, request.client.host if request.client else "")
-    r = JSONResponse({})
+    return signed_in(auth.login(store, name, password, request.client.host if request.client else ""))
+
+
+def signed_in(token: str, **more):
+    r = JSONResponse(more)
     r.set_cookie(COOKIE, token, max_age=auth.DAYS * 86400, httponly=True, samesite="strict", secure=URL.startswith("https:"))
     return r
 
@@ -138,6 +145,35 @@ def setup(request: Request, body: dict = Depends(signed)):
         raise pipeline.Refused("Code incorrect. Il est affiché sur le serveur au démarrage du programme.")
     auth.add_user(store, body.get("name"), body.get("password"), admin=True)
     return opened(request, body.get("name"), body.get("password"))
+
+
+def online():
+    if not URL:
+        raise pipeline.Refused("Seulement sur le site.")
+
+
+@app.post("/api/ask")
+def ask(request: Request, body: dict = Depends(signed)):
+    """An employee asks for access; the Winbooks computer decides."""
+    online()
+    if not linked_pc():
+        raise pipeline.Refused("Le PC de Winbooks n'est pas connecté en ce moment : il doit être allumé pour autoriser votre accès.")
+    if not remote.get("access"):
+        raise pipeline.Refused("Le programme du PC de Winbooks doit d'abord être mis à jour pour autoriser des accès.")
+    return auth.ask(store, body.get("name"), body.get("password"), request.client.host if request.client else "")
+
+
+@app.post("/api/ask/wait")
+def ask_wait(body: dict = Depends(signed)):
+    online()
+    state, token = auth.answer(store, body.get("secret"))
+    return signed_in(token, state=state) if token else {"state": state}
+
+
+@app.post("/api/enter")
+def enter(body: dict = Depends(signed)):
+    online()
+    return signed_in(auth.enter(store, body.get("ticket")))
 
 
 @app.post("/api/logout")
@@ -192,15 +228,40 @@ def connector(body: dict = Depends(signed)):
             except agent.Linked as e:
                 return {"replace": str(e)}
         with agent.client(cfg) as c:
-            agent.once(c, cfg["folders"])
+            if sync.zips(store, False)["put"]:
+                raise pipeline.Refused("Un export fait sur ce PC n'est pas encore dans Winbooks. Importez-le ou annulez-le d'abord : sinon le site donnerait les mêmes numéros.")
+            agent.once(c, cfg["folders"], store)
     except agent.httpx.HTTPError as e:
         raise pipeline.Refused(f"Serveur injoignable à cette adresse ({type(e).__name__}).")
-    p.write_text(json.dumps(cfg), encoding="utf-8")
+    p.write_text(json.dumps({**cfg, "name": str(body.get("name") or "")}), encoding="utf-8")
     agent.status.update(ok=time.time(), error=None)
     return settings()
 
 
 remote = {"at": None, "list": []}  # what the connector sees on the Winbooks computer, and "placed": the exports it put in Winbooks' folder
+copying: dict[str, dict] = {}  # companies of the linked computer that come to the site by themselves: folder -> {stamp, error}
+
+
+def linked_pc() -> bool:
+    return bool(remote["at"]) and time.time() - remote["at"] < 60
+
+
+def coming(found: list[dict], known: set) -> list[str]:
+    """The next company to read. A copy of a company has the same VAT number: then a person must choose the right folder."""
+    vats = [c["vat"] for c in found]
+    for f in [f for f in copying if f not in {c["folder"] for c in found if c["vat"] not in known}]:
+        copying.pop(f, None)
+    for c in found:
+        if not c["vat"] or c["vat"] in known:
+            continue
+        s = copying.setdefault(c["folder"], {"name": c["name"], "stamp": None, "error": None, "twice": False})
+        s["twice"] = vats.count(c["vat"]) > 1
+        if s["error"] and s["stamp"] != c["stamp"]:
+            s["error"] = None  # it changed in Winbooks: try again
+        s["stamp"] = c["stamp"]
+    return [f for f, s in copying.items() if not s["error"] and not s["twice"]][:1]
+
+
 drafts: dict[str, str | None] = {}  # folder asked from it -> None while waiting, then the client id or "!reason"
 
 
@@ -298,7 +359,7 @@ def set_company(client: str, body: dict = Depends(signed)):
 @app.post("/api/agent")
 def agent_poll(body: dict = Depends(signed)):
     found = {c["folder"]: c for c in body.get("companies") or []}
-    remote.update(at=time.time(), list=list(found.values()), version=body.get("version"))
+    remote.update(at=time.time(), list=list(found.values()), version=body.get("version"), access=body.get("access") is True)
     read, clients = [], store.clients()
     for w in store.rows("SELECT * FROM winbooks WHERE remote=1"):
         c, cl = found.get(w["folder"]), clients.get(w["client"])
@@ -312,8 +373,41 @@ def agent_poll(body: dict = Depends(signed)):
         else:
             with store.tx() as db:
                 db.execute("UPDATE winbooks SET seen=? WHERE client=?", (time.time(), cl["id"]))
-    z = sync.zips(store, True)
-    return {"read": read, "draft": [f for f, v in drafts.items() if v is None], "put": list(z["put"]), "drop": z["drop"], "exports": sync.overview(store), "placed": remote.get("placed") or []}
+    z, known = sync.zips(store, True), {sync.norm_vat(c["vat"]): c["id"] for c in clients.values()}
+    return {"read": read, "draft": list(dict.fromkeys([f for f, v in drafts.items() if v is None] + (coming(list(found.values()), known.keys()) if remote["access"] else []))),  # an older program would leave the choices made there behind
+            "known": known, "asks": auth.asked(store), "people": auth.users(store), "companies": company_states(known), "put": list(z["put"]), "drop": z["drop"], "exports": sync.overview(store), "placed": remote.get("placed") or []}
+
+
+def company_states(known) -> list[dict]:
+    return [{"name": c["name"], "state": "ready" if c.get("vat_codes_checked") else "check"} for c in store.clients().values()] + [
+        {"name": s["name"], "state": "error" if s["error"] else "twice" if s["twice"] else "copying", "folder": f, "error": s["error"]} for f, s in copying.items()]
+
+
+@app.post("/api/agent/people")
+def agent_people(body: dict = Depends(signed)):
+    """Decided on the Winbooks computer. It never touches a person in charge."""
+    if body.get("remove"):
+        if any(u["admin"] and u["name"] == body["remove"] for u in auth.users(store)):
+            raise pipeline.Refused("Un responsable se retire sur le site, dans Réglages.")
+        auth.remove_user(store, str(body["remove"]))
+        store.log("PC de Winbooks", "accès retiré", None, name=str(body["remove"]))
+    else:
+        auth.decide(store, body.get("key"), body.get("allow") is True, "PC de Winbooks")
+    return {"asks": auth.asked(store), "people": auth.users(store)}
+
+
+@app.post("/api/agent/ticket")
+def agent_ticket(body: dict = Depends(signed)):
+    return {"ticket": auth.ticket(store, body.get("name"))}
+
+
+@app.post("/api/agent/file/{client}")
+async def agent_file(client: str, file: UploadFile):
+    data = await file.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise pipeline.Refused("fichier trop volumineux")
+    pipeline.add(store, client, file.filename or "", data, "PC de Winbooks")
+    return {}
 
 
 @app.post("/api/agent/placed")
@@ -364,6 +458,14 @@ def agent_draft(body: dict = Depends(signed)):
             drafts[folder] = "!" + str(body["error"])[:400] if body.get("error") else sync.add_company(store, body, remote=True)
         except pipeline.Refused as e:
             drafts[folder] = f"!{e}"
+    elif folder in copying:
+        try:
+            if body.get("error"):
+                raise pipeline.Refused(str(body["error"])[:400])
+            sync.add_company(store, body, remote=True)
+            copying.pop(folder, None)
+        except pipeline.Refused as e:
+            copying[folder]["error"] = str(e)
     return {}
 
 
@@ -380,6 +482,7 @@ def meta():
     return {"clients": [{"id": c["id"], "name": c["name"], "vat": c["vat"], "data_class": c.get("data_class", "real"), "ai": bool(pipeline.readers_for(c))} for c in cl.values()],
             "counts": counts, "concepts": {k: {"label": v[0], "purchase": k in PURCHASE} for k, v in C.items()}, "situations": pipeline.SITUATIONS, "winbooks": {c: linked(c) for c in cl}, "stuck": stuck(), "data": str(store.data.resolve()), "ai_key": llm.has_key(),
             "server": None if URL else (agent.config(store.data) or {}).get("url"), "update": None if URL else update.state["latest"],
+            "pc": {"on": linked_pc(), "old": not remote.get("access"), "companies": company_states(())} if URL else None,
             "received": 0 if URL else sum(e["state"] == "waiting" for e in agent.status.get("exports") or [])}
 
 
@@ -555,7 +658,37 @@ def received():
     """The exports made on the website, as the connector last saw them."""
     here()
     cfg = agent.config(store.data)
-    return {"url": cfg and cfg["url"], "ok": agent.status.get("ok"), "error": agent.status.get("error"), "folder": agent.status.get("folder"), "exports": agent.status.get("exports") or [], "can_open": hasattr(os, "startfile")}
+    return {"url": cfg and cfg["url"], "ok": agent.status.get("ok"), "error": agent.status.get("error"), "folder": agent.status.get("folder"), "exports": agent.status.get("exports") or [], "can_open": hasattr(os, "startfile"),
+            **{k: agent.status.get(k) for k in ("asks", "people", "companies")}}
+
+
+def ask_site(path: str, body: dict) -> dict:
+    here()
+    if not (cfg := agent.config(store.data)):
+        raise pipeline.Refused("Ce PC n'est pas relié au site.")
+    try:
+        with agent.client(cfg) as c:
+            r = c.post(path, json=body)
+            if r.is_error:
+                raise pipeline.Refused(str(r.json().get("error") or r.status_code))
+            return r.json()
+    except (agent.httpx.HTTPError, ValueError) as e:
+        raise pipeline.Refused(f"Le site ne répond pas ({type(e).__name__}).") from e
+
+
+@app.post("/api/received/people")
+def received_people(body: dict = Depends(signed)):
+    agent.status.update(ask_site("/api/agent/people", {k: body.get(k) for k in ("key", "allow", "remove")}))
+    return {}
+
+
+@app.post("/api/received/site")
+def received_site():
+    """The website, already signed in. The ticket is after the #: it is never sent in an address or written in a log."""
+    here()
+    cfg = agent.config(store.data) or {}
+    webbrowser.open(f"{cfg.get('url')}/#entrer={ask_site('/api/agent/ticket', {'name': cfg.get('name')})['ticket']}")
+    return {}
 
 
 @app.post("/api/received/open")
@@ -569,17 +702,7 @@ def received_open():
 
 @app.post("/api/received/cancel")
 def received_cancel(body: dict = Depends(signed)):
-    here()
-    if not (cfg := agent.config(store.data)):
-        raise pipeline.Refused("Ce PC n'est pas relié au site.")
-    try:
-        with agent.client(cfg) as c:
-            r = c.post("/api/agent/cancel", json={k: body.get(k) for k in ("client", "batch", "who")})
-            if r.is_error:
-                raise pipeline.Refused(str(r.json().get("error") or r.status_code))
-    except (agent.httpx.HTTPError, ValueError) as e:
-        raise pipeline.Refused(f"Le site ne répond pas ({type(e).__name__}).") from e
-    return {}
+    return ask_site("/api/agent/cancel", {k: body.get(k) for k in ("client", "batch", "who")})
 
 
 @app.get("/api/update")
@@ -676,7 +799,7 @@ def follow_winbooks():
 def server() -> uvicorn.Server:
     """Starts the background work and returns the web server, ready to run."""
     pipeline.recover(store)
-    for f, a in ((worker, ()), (follow_winbooks, ()), *(() if URL else ((agent.run, (store.data,)),)), *(((update.watch, ()),) if not URL and update.possible() else ())):
+    for f, a in ((worker, ()), (follow_winbooks, ()), *(() if URL else ((agent.run, (store,)),)), *(((update.watch, ()),) if not URL and update.possible() else ())):
         threading.Thread(target=f, args=a, daemon=True).start()
     print(f"Ouvrir {URL or f'http://127.0.0.1:{PORT}'}   Dossiers : {store.data / 'clients'}", flush=True)
     if URL and not auth.users(store) and os.environ.get("COMPTA_ADMIN") and os.environ.get("COMPTA_PASSWORD"):

@@ -67,6 +67,8 @@ Plain http is refused for an address on the internet: passwords would be readabl
 
 **Or automatically.** Install the Windows program on the computer that has Winbooks, then Réglages, *Travailler avec le site en ligne*, and sign in with the account of a person in charge of the website (or use a code made there). It calls the server every four seconds (no port to open in the office), sends what changed in Winbooks, and puts the exports in `C:\winbooks\Export`; **Exports du site** in the program lists them, shows which are imported, and can cancel the last one. If that computer is off, checking goes on but exporting waits, because the last numbers could be old.
 
+**Who gets in.** Linking needs the account of a person in charge, once. From then on the Winbooks computer is trusted by the website: it copies its companies there by itself, with the invoices not exported yet, and it decides who has access. An employee presses *Demander l'accès* on the website, chooses a password and gets a number; the program on the Winbooks computer shows the same number, and *Autoriser* opens the employee's browser. *Ouvrir le site* in the program signs in the person in charge, with a ticket that works once, for one minute. So whoever can use that Windows session can open the website as the person in charge: lock it. With that computer off, people keep working on the website; exporting and giving access wait.
+
 What goes to the server: account numbers and names, supplier and customer cards with their bank accounts, last numbers, and number, date, total and comment of the invoices already booked. Not the bank journal, balances or ledger. Every person with access sees every company. Back up the `data` volume.
 
 ## Start from the source
