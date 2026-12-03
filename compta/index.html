@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Compta Winbooks</title>
+<style>
+:root{--ink:#16242c;--soft:#566570;--line:#dbe2e6;--bg:#f3f6f7;--card:#fff;--brand:#0b5563;--tint:#e3f0f2;--red:#a8281f;--redbg:#fcebe9;--orange:#835000;--orangebg:#fff2d9;--green:#19693c;--greenbg:#e2f4e9}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg);height:100vh;display:flex;flex-direction:column;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 13px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--brand)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.main{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+button.main:hover:not(:disabled){background:#084450}
+button.danger{color:var(--red)}
+:focus-visible{outline:3px solid #3f9fb0;outline-offset:1px}
+input,select{border:1px solid var(--line);border-radius:8px;padding:6px 9px;background:#fff;width:100%;min-width:0}
+input:disabled,select:disabled{background:var(--bg);color:var(--ink);opacity:1}
+header{display:flex;gap:12px;align-items:center;padding:10px 18px;background:var(--card);flex-wrap:wrap}
+header h1{font-size:17px;margin:0 10px 0 0}
+header label{display:flex;gap:8px;align-items:center;color:var(--soft);font-size:14px;white-space:nowrap}
+header select{width:auto;max-width:280px;color:var(--ink);font-weight:600}header input{width:160px;color:var(--ink)}
+.grow{flex:1}
+#steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:2px 18px 12px;background:var(--card);border-bottom:1px solid var(--line)}
+#steps button{display:flex;gap:12px;align-items:center;text-align:left;padding:8px 14px;border-radius:10px;background:var(--bg);border-color:transparent;min-width:0}
+#steps button:hover{border-color:var(--brand)}
+#steps i{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:700;background:#fff;color:var(--brand);border:1.5px solid var(--brand)}
+#steps b,#steps small{display:block;line-height:1.35}#steps small{color:var(--soft)}
+#steps .todo{background:var(--tint)}#steps .todo i{background:var(--brand);color:#fff}
+#note{padding:7px 18px;background:var(--orangebg);color:var(--orange);border-bottom:1px solid var(--line);font-size:14px}
+main{flex:1;display:grid;grid-template-columns:335px minmax(280px,1fr) 480px;min-height:0}
+nav{background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;border-radius:0;padding:10px 2px;background:none;color:var(--soft);font-size:13px;line-height:1.3}
+.tabs button[aria-selected=true]{color:var(--brand);font-weight:600;box-shadow:inset 0 -3px var(--brand)}
+#list{overflow:auto;flex:1}
+#list h2{margin:0;padding:12px 14px 5px;font-size:13px}
+.item{display:grid;grid-template-columns:42px 1fr auto;gap:0 11px;width:100%;text-align:left;border:0;border-radius:0;padding:9px 14px;align-items:center}
+.item:hover{background:var(--bg)}
+.item[aria-current=true]{background:var(--tint)}
+.item b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item small{color:var(--soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill{grid-row:span 2;border-radius:8px;padding:6px 0;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.red{background:var(--redbg);color:var(--red)}.orange{background:var(--orangebg);color:var(--orange)}.green{background:var(--greenbg);color:var(--green)}
+#view{overflow:auto;padding:18px;background:#e4eaec}
+#view img{display:block;width:100%;max-width:1000px;margin:0 auto 14px;background:#fff;box-shadow:0 1px 4px #0002;cursor:zoom-in}
+#view.zoom img{width:170%;max-width:none;cursor:zoom-out}
+.sheet{background:#fff;max-width:800px;margin:0 auto 14px;padding:28px;box-shadow:0 1px 4px #0002}
+aside{background:var(--card);border-left:1px solid var(--line);overflow:auto;display:flex;flex-direction:column;min-height:0}
+.body{padding:16px 18px;flex:1}
+.verdict{display:flex;gap:16px;align-items:center;border-radius:12px;padding:14px 16px;margin-bottom:14px}
+.verdict strong{font-size:32px;line-height:1;font-variant-numeric:tabular-nums;text-align:center}
+.verdict strong small{display:block;font-size:12px;font-weight:400;margin-top:3px;white-space:nowrap}
+.verdict b{display:block;line-height:1.35}
+.body h2{font-size:15px;margin:20px 0 8px;font-weight:600}
+.check{display:flex;gap:10px;padding:9px 12px;border-radius:8px;margin-bottom:6px;align-items:flex-start}
+label.check{cursor:pointer}
+.check input{width:18px;height:18px;margin:2px 0 0;flex:none}
+.check small{display:block;font-weight:600}
+dl{display:grid;grid-template-columns:auto 1fr;gap:5px 16px;margin:0}
+dt{color:var(--soft)}dd{margin:0;text-align:right;overflow-wrap:anywhere}
+dd.total{font-size:19px;font-weight:700;line-height:1.25}
+.f{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.f label{color:var(--soft);font-size:13px}.f label.doubt input,.f label.doubt select{border-color:var(--orange);background:var(--orangebg)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-weight:600;color:var(--soft);text-align:left;font-size:13px}
+td,th{padding:5px;border-bottom:1px solid var(--line);vertical-align:top}
+.lines td input{padding:4px 7px}
+.lines+button{margin-top:8px}
+details{border-top:1px solid var(--line);margin-top:16px;padding-top:10px}
+details details{margin-top:12px}
+summary{cursor:pointer;font-weight:600;padding:3px 0}
+footer{position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:12px 18px;display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+footer .main{flex:1;padding:10px;font-size:16px}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 20px;border-radius:10px;max-width:80vw;z-index:9}
+#toast.bad{background:var(--red)}
+.empty{padding:48px 24px;text-align:center;color:var(--soft);max-width:460px;margin:0 auto}
+.empty h2{color:var(--ink);font-size:19px;margin:0 0 8px}.empty button{margin:8px 4px 0}
+body.drop::after{content:"Déposez les factures ici";position:fixed;inset:14px;border:3px dashed var(--brand);border-radius:16px;background:#e3f0f2ee;color:var(--brand);display:grid;place-items:center;font-size:26px;font-weight:600;z-index:8}
+dialog{border:0;border-radius:14px;padding:22px 24px;width:min(560px,94vw);max-height:90vh;color:var(--ink);box-shadow:0 12px 50px #0004}
+dialog::backdrop{background:#0b2a3366}
+dialog h3{margin:0 0 12px;font-size:19px}dialog menu{display:flex;gap:9px;justify-content:flex-end;padding:0;margin:18px 0 0}
+code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:2px 6px;font:13px Consolas,monospace;overflow-wrap:anywhere}
+.copy{display:flex;gap:8px;align-items:center;margin:6px 0}.copy code{flex:1;padding:7px 10px}.copy button{flex:none}
+ol{padding-left:22px;margin:8px 0}li{margin:6px 0}
+#guide{width:min(960px,96vw);height:min(680px,92vh);padding:0}
+#guide[open]{display:grid;grid-template-columns:230px 1fr;grid-template-rows:1fr auto}
+#guide .menu{background:var(--bg);padding:18px 12px;display:flex;flex-direction:column;gap:3px;grid-row:1/3;overflow:auto}
+#guide .menu h3{padding:0 10px}
+#guide .menu button{border:0;background:none;text-align:left;padding:8px 10px;line-height:1.35}
+#guide .menu button:hover{background:#fff}
+#guide .menu button[aria-current=true]{background:var(--brand);color:#fff;font-weight:600}
+#guide section{padding:22px 28px;overflow:auto;min-height:0}
+#guide section h3{font-size:22px}#guide h4{margin:20px 0 6px;font-size:16px}#guide p{margin:8px 0;max-width:66ch}#guide li{max-width:64ch}
+#guide .end{padding:12px 28px;text-align:right;border-top:1px solid var(--line)}
+@media(max-width:1250px){main{grid-template-columns:260px minmax(220px,1fr) 420px}}
+@media(max-width:900px){body{height:auto;overflow:auto}main{display:block}aside,#view{border:0;overflow:visible}#list{max-height:38vh}#steps{gap:6px;padding:2px 10px 10px}#steps button{padding:8px;gap:6px;flex-direction:column;text-align:center;font-size:14px}#steps small{display:none}header{padding:10px}header label{flex:1 1 100%}header label>*{flex:1;max-width:none}.grow{display:none}
+ #guide[open]{display:flex;flex-direction:column}#guide .menu{flex-direction:row;padding:8px;flex:none}#guide .menu h3{display:none}#guide .menu button{white-space:nowrap}#guide section{flex:1;padding:16px}}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>Compta Winbooks</h1>
+  <label>Société <select id="client"></select></label>
+  <label>Votre nom <input id="who" autocomplete="name" placeholder="À remplir"></label>
+  <span class="grow"></span>
+  <button id="vat">Grilles TVA</button>
+  <button id="help">Guide</button>
+</header>
+<div id="steps">
+  <button id="add"><i>1</i><span><b>Ajouter des factures</b><small></small></span></button>
+  <button id="review"><i>2</i><span><b>Contrôler</b><small></small></span></button>
+  <button id="export"><i>3</i><span><b>Exporter vers Winbooks</b><small></small></span></button>
+</div>
+<input type="file" id="files" multiple accept=".xml,.pdf,.png,.jpg,.jpeg" hidden>
+<div id="note" hidden></div>
+<main>
+  <nav aria-label="Factures"><div class="tabs" role="tablist" id="tabs"></div><div id="list"></div></nav>
+  <section id="view" aria-label="Document"></section>
+  <aside aria-label="Contrôle" id="panel"></aside>
+</main>
+<div id="toast" role="status" hidden></div>
+<dialog id="dlg"></dialog>
+<dialog id="guide" aria-label="Guide">
+  <div class="menu"><h3>Guide</h3></div>
+  <section data-t="L'essentiel">
+    <h3>Trois étapes</h3>
+    <p>Le programme lit vos factures et prépare les écritures. Vous vérifiez, puis vous importez le tout dans Winbooks. Rien n'entre dans Winbooks sans vous.</p>
+    <ol>
+      <li><b>Ajouter des factures.</b> Cliquez sur le bouton 1, ou glissez les fichiers dans la fenêtre. Fichiers acceptés : XML Peppol, PDF, scan ou photo (PNG, JPG). Un XML est lu tout de suite, un scan prend environ 20 secondes.</li>
+      <li><b>Contrôler.</b> Le document est au milieu, la proposition à droite. Lisez « À savoir avant de valider », corrigez si besoin, puis cliquez sur <b>Valider</b>.</li>
+      <li><b>Exporter vers Winbooks.</b> Les factures validées reçoivent leur numéro définitif et sont mises dans un fichier zip. Vous l'importez dans Winbooks.</li>
+    </ol>
+    <h4>Avant de commencer</h4>
+    <p>Choisissez la société en haut à gauche et écrivez votre nom : il est noté dans l'historique de chaque facture.</p>
+  </section>
+  <section data-t="Contrôler une facture">
+    <h3>Contrôler une facture</h3>
+    <p>Chaque facture a un score sur 100 et une couleur.</p>
+    <p class="check green">Vert : fournisseur, compte bancaire et type d'achat déjà connus. Un coup d'œil suffit.</p>
+    <p class="check orange">Orange : à vérifier. C'est normal pour un nouveau fournisseur, un PDF ou un scan.</p>
+    <p class="check red">Rouge : un problème à corriger ou à confirmer avant de pouvoir valider.</p>
+    <h4>Que regarder ?</h4>
+    <ol>
+      <li>Lisez chaque remarque. S'il y a une case à cocher, vérifiez le point, puis cochez.</li>
+      <li>Comparez le résumé avec le document : fournisseur, numéro, date, montants, IBAN.</li>
+      <li>Regardez le compte proposé. « À confirmer » veut dire que le programme n'est pas sûr.</li>
+      <li>Une erreur ? Ouvrez <b>Corriger les données</b>, modifiez, puis <b>Enregistrer et recalculer</b>.</li>
+      <li>Cliquez sur <b>Valider</b>, ou sur <b>Rejeter</b> si la facture ne doit pas être comptabilisée.</li>
+    </ol>
+    <h4>L'IBAN a changé ?</h4>
+    <p>C'est une fraude fréquente. Téléphonez au fournisseur à un numéro que vous connaissez déjà, jamais à celui de la facture.</p>
+    <h4>Le programme apprend</h4>
+    <p>Après l'export, il retient les fournisseurs et les comptes que vous avez choisis. Les factures suivantes demandent moins de travail.</p>
+  </section>
+  <section data-t="Importer dans Winbooks">
+    <h3>Importer dans Winbooks</h3>
+    <ol>
+      <li>Cliquez ici sur <b>Exporter vers Winbooks</b>. L'écran donne l'emplacement du fichier zip.</li>
+      <li>Copiez ce zip dans <code>C:\winbooks\Export</code> : il y est facile à retrouver.</li>
+      <li>Dans Winbooks, ouvrez la société et le bon exercice, puis faites un <b>Backup</b>.</li>
+      <li>Menu <b>Dossier</b>, <b>Importer</b>. Choisissez le zip et cliquez sur <b>Suivant</b> jusqu'au bouton <b>Tester</b>.</li>
+      <li>Cliquez sur <b>Tester</b>. Si la liste reste vide, cliquez sur <b>Importer</b>.</li>
+    </ol>
+    <h4>Si Winbooks affiche un message</h4>
+    <table>
+      <tr><th>Message</th><th>Que faire</th></tr>
+      <tr><td>Écritures existent déjà</td><td>Arrêter : ce lot est déjà importé.</td></tr>
+      <tr><td>Le nom du dossier est différent</td><td>Arrêter : ce n'est pas la bonne société.</td></tr>
+      <tr><td>Rupture de numérotation</td><td>Choisir « Accepter » seulement pour une facture arrivée en retard.</td></tr>
+      <tr><td>Tout autre message</td><td>Ne rien choisir et demander au comptable.</td></tr>
+    </table>
+    <p>La première fois, importez dans une copie de la société et comparez quelques factures avec une saisie à la main.</p>
+    <p>Pour une vraie société, Winbooks demande une licence avec le module « import/export ».</p>
+  </section>
+  <section data-t="Recevoir les factures Peppol">
+    <h3>Recevoir les factures Peppol</h3>
+    <p>Les factures Peppol arrivent chez votre fournisseur d'accès : logiciel de facturation, plateforme du comptable ou service en ligne. Le programme ne s'y connecte pas lui-même. Deux façons de faire :</p>
+    <h4>À la main</h4>
+    <p>Téléchargez les fichiers <b>XML</b> et ajoutez-les avec le bouton 1. Prenez le XML plutôt que le PDF : les montants y sont exacts, et seul un XML peut devenir vert.</p>
+    <h4>Par un dossier</h4>
+    <p>Tout fichier déposé dans ce dossier est ajouté automatiquement. Si votre logiciel peut enregistrer les factures dans un dossier, indiquez celui-ci :</p>
+    <div class="copy"><code id="inbox"></code></div>
+    <p>Les factures de vente se traitent de la même façon.</p>
+  </section>
+  <section data-t="Connecter une société">
+    <h3>Connecter une société Winbooks</h3>
+    <p>À faire une fois par société, avec le comptable.</p>
+    <ol>
+      <li>Fermez Winbooks et copiez le dossier de la société, par exemple <code>C:\winbooks\Data\Dupont</code> vers <code>C:\copie\Dupont</code>. Le programme lit seulement la copie.</li>
+      <li>Ouvrez un terminal dans le dossier du programme et lancez, avec vos noms :
+        <div class="copy"><code>python -m compta.connect "C:/copie/Dupont" dupont</code></div></li>
+      <li>Lisez <code>dupont_a_verifier.txt</code> avec le comptable : comptes à créer, codes TVA, journaux.</li>
+      <li>Complétez <code>dupont.json</code> : activité, TVA déductible des voitures, dernière période clôturée. Puis mettez <code>vat_codes_checked</code> à <code>true</code>. Avant cela, aucune facture ne peut être validée.</li>
+    </ol>
+    <p>Ces deux fichiers sont ici :</p>
+    <div class="copy"><code id="clients"></code></div>
+    <h4>Nouvel exercice ou nouveau journal</h4>
+    <p>Recopiez le dossier Winbooks, puis relancez la commande avec <code>--zip</code> à la fin.</p>
+  </section>
+  <section data-t="Questions fréquentes">
+    <h3>Questions fréquentes</h3>
+    <h4>Pourquoi ne puis-je pas valider ?</h4>
+    <p>Il reste un point rouge : cochez-le après vérification, ou corrigez les données. Si la société n'est pas encore vérifiée par le comptable, toutes ses factures sont bloquées.</p>
+    <h4>J'ai validé par erreur.</h4>
+    <p>Avant l'export : onglet « Validées », puis <b>Rouvrir</b>. Après l'export, la correction se fait dans Winbooks.</p>
+    <h4>J'ai fermé l'écran d'export sans copier le zip.</h4>
+    <p>Il est toujours là. Chaque export a son dossier ici :</p>
+    <div class="copy"><code id="exports"></code></div>
+    <h4>Mes documents partent-ils sur internet ?</h4>
+    <p>Un XML Peppol n'a pas besoin d'IA pour être lu. Les PDF et scans d'une vraie société restent sur cet ordinateur, sauf accord écrit du client noté dans son fichier.</p>
+    <h4>À quoi sert « Grilles TVA » ?</h4>
+    <p>À comparer le total de vos factures validées avec la déclaration que Winbooks prépare. Le programme n'envoie jamais de déclaration.</p>
+    <h4>Que faut-il encore faire à la main ?</h4>
+    <p>Les salaires, la banque, les écritures de fin d'année et les factures en devise étrangère.</p>
+  </section>
+  <div class="end"><button class="main">J'ai compris</button></div>
+</dialog>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const TABS=[["review,error","À valider"],["approved","Validées"],["exported","Exportées"],["rejected","Rejetées"]];
+const SIT={DOM:"Belge avec TVA",CO:"Cocontractant (autoliquidation)","CO/6":"Cocontractant, taux 6 %","CO/12":"Cocontractant, taux 12 %",EUG:"Biens, autre pays UE","EUG/6":"Biens, autre pays UE, taux 6 %","EUG/12":"Biens, autre pays UE, taux 12 %",EUS:"Services, autre pays UE",EUI:"Travaux immobiliers, fournisseur UE",HB:"Hors base TVA (escompte, consigne, débours)",NEU:"Services hors UE",EX:"Exonéré (art. 44...)",FR:"Franchise petite entreprise",FV:"TVA étrangère",T:"Vente avec TVA belge",EXP:"Exportation, hors UE","0":"Vente exonérée ou 0 %"};
+const KIND={invoice:"Facture",credit_note:"Note de crédit",other:"Autre document"};
+const GROUP={red:"Problème à résoudre",orange:"À vérifier",green:"Tout concorde"};
+let meta=null,tab=TABS[0][0],cur=null,docs=[],dirty=false;
+// every value goes through textContent or properties: nothing from a document is ever interpreted as HTML
+function h(tag,props={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(props)){if(k==="class")e.className=v;else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else if(k in e&&typeof v!=="string"||k==="value"||k==="textContent")e[k]=v;else e.setAttribute(k,v)}for(const k of kids.flat())if(k!=null&&k!==false)e.append(k);return e}
+const eur=v=>v==null||v===""?"":Number(v).toLocaleString("fr-BE",{minimumFractionDigits:2,maximumFractionDigits:2});
+const dmy=v=>v?v.slice(0,10).split("-").reverse().join("/"):"";
+const many=(n,one,more)=>`${n} ${n>1?more:one}`;
+function toast(m,bad){const t=$("#toast");t.textContent=m;t.className=bad?"bad":"";t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,bad?9000:3500)}
+async function api(path,body){const o={headers:{"x-compta":"1"}};if(body!==undefined){o.method="POST";if(body instanceof FormData)o.body=body;else{o.headers["content-type"]="application/json";o.body=JSON.stringify({...body,who:$("#who").value})}}
+  const r=await fetch("/api/"+path,o).catch(()=>{throw Error("Le programme ne répond plus. Le relancer, puis recharger cette page.")});const j=await r.json().catch(()=>({error:"Réponse illisible"}));if(!r.ok)throw Error(j.error||"Erreur "+r.status);return j}
+const safe=f=>async(...a)=>{try{return await f(...a)}catch(e){toast(e.message,true)}};
+const client=()=>$("#client").value;
+const count=s=>meta.counts.filter(x=>x.client===client()&&s.includes(x.status)).reduce((a,x)=>a+x.n,0);
+// the screen refreshes itself every few seconds: redraw only what changed, so that an open list or the keyboard focus is not lost
+const drawn={};function changed(k,v){v=JSON.stringify(v);if(drawn[k]===v)return false;drawn[k]=v;return true}
+const copyRow=t=>h("div",{class:"copy"},h("code",{},t),copyBtn(t));
+function copyBtn(t){return h("button",{onclick:safe(async e=>{await navigator.clipboard.writeText(t);e.target.textContent="Copié";setTimeout(()=>e.target.textContent="Copier",1500)})},"Copier")}
+function needName(){const w=$("#who");if(w.value.trim().length>1)return true;w.focus();toast("Écrivez d'abord votre nom, en haut de l'écran.",true);return false}
+
+async function loadMeta(){meta=await api("meta");const s=$("#client"),v=s.value||localStorage.client;
+  if(changed("clients",meta.clients)){s.replaceChildren(...meta.clients.map(c=>h("option",{value:c.id},c.name)));if(meta.clients.some(c=>c.id===v))s.value=v}
+  const c=meta.clients.find(c=>c.id===s.value),n=$("#note"),q=count("queued"),todo=count("review,error"),ok=count("approved");n.hidden=!c||c.ai&&c.data_class!=="synthetic";
+  n.textContent=!c?"":c.data_class==="synthetic"?"Société de test : données fictives.":"PDF et scans sont lus uniquement sur cet ordinateur : leurs données sont à vérifier de plus près. Les XML Peppol ne sont pas concernés.";
+  if(meta.stuck.length){n.hidden=false;n.textContent="Fichiers non traités dans inbox (type refusé, vide ou trop volumineux) : "+meta.stuck.slice(0,5).join(", ")+(meta.stuck.length>5?"...":"")}
+  for(const[id,text,on]of[["#add",q?`Lecture en cours : ${q}`:"XML Peppol, PDF, scan ou photo",!todo&&!ok],["#review",todo?many(todo,"facture à valider","factures à valider"):"Rien à valider",!!todo],["#export",ok?many(ok,"facture prête","factures prêtes"):"Aucune facture prête",!!ok]]){$(id+" small").textContent=text;$(id).className=on?"todo":""}
+  for(const b of["#add","#review","#export","#vat"])$(b).disabled=!c;
+  if(changed("tabs",[tab,s.value,meta.counts]))$("#tabs").replaceChildren(...TABS.map(([k,l])=>h("button",{role:"tab","aria-selected":String(k===tab),onclick:safe(()=>go(k))},l,h("br"),String(count(k)))))}
+async function go(k){if(!leave())return;tab=k;await refresh(true)}
+async function refresh(first){await loadMeta();if(!client())return welcome();$("#panel").hidden=false;docs=await api(`docs?client=${encodeURIComponent(client())}&status=${tab}`);
+  if(changed("list",[docs,tab])){let last;$("#list").replaceChildren(...(docs.length?docs.flatMap(d=>{const g=d.status==="error"?"red":d.colour||"red",head=tab===TABS[0][0]&&g!==last&&h("h2",{},GROUP[g]);last=g;return[head,h("button",{class:"item","aria-current":String(cur&&cur.id===d.id),onclick:safe(()=>open(d.id))},
+    h("span",{class:"pill "+g,title:"Score sur 100"},String(d.score??"?")),h("b",{},(d.direction==="sale"?d.customer:d.supplier)||d.file),h("span",{class:"num"},eur(d.total)),
+    h("small",{},d.status==="error"?"Fichier illisible":`${d.direction==="sale"?"Vente":"Achat"} ${d.number||"sans numéro"}`),h("small",{class:"num"},dmy(d.docdate)))].filter(Boolean)})
+    :[h("p",{class:"empty"},"Aucune facture ici.")]))}
+  if(first)docs.length?await open(docs[0].id):blank()}
+function welcome(){$("#panel").hidden=true;$("#view").replaceChildren(h("div",{class:"empty"},h("h2",{},"Aucune société connectée"),h("p",{},"Connectez d'abord une société Winbooks. C'est à faire une seule fois."),h("button",{class:"main",onclick:()=>guide(4)},"Voir comment faire")))}
+function blank(){cur=null;$("#panel").replaceChildren(h("p",{class:"empty"},"Choisissez une facture dans la liste."));
+  const first=tab===TABS[0][0],ready=count("approved");$("#view").replaceChildren(!first?"":ready?h("div",{class:"empty"},h("h2",{},"Tout est contrôlé"),h("p",{},many(ready,"facture est prête","factures sont prêtes")+" pour Winbooks."),h("button",{class:"main",onclick:()=>$("#export").click()},"Exporter vers Winbooks"))
+    :h("div",{class:"empty"},h("h2",{},"Ajoutez vos factures"),h("p",{},"Glissez les fichiers dans cette fenêtre, ou choisissez-les. XML Peppol, PDF, scans et photos."),h("button",{class:"main",onclick:()=>$("#files").click()},"Choisir des fichiers"),h("button",{onclick:()=>guide(0)},"Voir le guide")))}
+const leave=()=>{if(dirty&&!confirm("Abandonner les corrections non enregistrées ?"))return false;dirty=false;return true};
+const fold={};
+async function open(id){if(!leave())return;if(!cur||cur.id!==id)delete fold.data;cur=await api("docs/"+id);draw();$("#panel").scrollTop=0;
+  document.querySelectorAll(".item").forEach((e,i)=>e.setAttribute("aria-current",String(docs[i]&&docs[i].id===id)))}
+function drawView(){const v=$("#view"),f=cur.fields;v.scrollTop=0;
+  const imgs=Array.from({length:cur.pages},(_,n)=>h("img",{src:`/api/docs/${cur.id}/page/${n}`,alt:`Page ${n+1} de ${cur.file}. Cliquer pour agrandir`,onclick:()=>v.classList.toggle("zoom")}));
+  if(imgs.length&&cur.format!=="ubl")return v.replaceChildren(...imgs);
+  if(!f)return v.replaceChildren(h("p",{class:"empty"},"Aperçu indisponible : "+cur.file));
+  v.replaceChildren(h("div",{class:"sheet"},h("p",{},"Contenu du fichier Peppol (XML), qui est l'original légal"+(imgs.length?". Le PDF joint est en dessous.":".")),h("h3",{},`${KIND[f.doc_kind]} ${f.number||""}`),
+    h("p",{},`De : ${f.supplier.name||""} (${f.supplier.vat||"sans TVA"})`,h("br"),`À : ${f.customer.name||""} (${f.customer.vat||"sans TVA"})`,h("br"),`Date : ${dmy(f.date)}   Échéance : ${dmy(f.due_date)}`),
+    h("table",{},h("tr",{},h("th",{},"Description"),h("th",{class:"num"},"Quantité"),h("th",{class:"num"},"HTVA"),h("th",{class:"num"},"TVA")),
+      f.lines.map(l=>h("tr",{},h("td",{},l.description),h("td",{class:"num"},l.quantity||""),h("td",{class:"num"},eur(l.net)),h("td",{class:"num"},(l.vat_rate||"")+" %")))),
+    h("p",{class:"num"},`HTVA ${eur(f.total_excl)}`,h("br"),`TVA ${eur(f.total_vat)}`,h("br"),h("b",{},`Total ${eur(f.total_incl)} ${f.currency}`)),f.mentions.map(m=>h("p",{},m))),...imgs)}
+// a part that can be folded; what the person opened or closed stays that way
+function part(key,title,open,...kids){const d=h("details",{open:fold[key]??open},h("summary",{onclick:()=>fold[key]=!d.open},title),...kids);return d}
+function draw(){drawView();const p=$("#panel"),r=cur.result,f=cur.fields,ro=cur.status!=="review";
+  if(!r)return p.replaceChildren(h("p",{class:"empty"},"Lecture en cours..."));
+  const say=r.colour==="green"?"Tout concorde. Un coup d'œil suffit.":r.can_approve&&r.colour==="red"?"Points confirmés. Vous pouvez valider.":r.colour==="orange"?"Lisible et équilibré. Vérifiez les points ci-dessous.":"Problème à résoudre avant de valider.";
+  const body=h("div",{class:"body"},h("div",{class:"verdict "+(r.can_approve&&r.colour==="red"?"orange":r.colour)},h("strong",{},String(r.score),h("small",{},"sur 100")),h("div",{},h("b",{},say),
+    h("small",{},cur.format==="ubl"?"Lu dans le fichier Peppol, sans IA":cur.readers&&cur.readers[0]!=="local"?"Lu par IA, contrôlé sur cet ordinateur":"Lu uniquement sur cet ordinateur"))));
+  const boxes=[];
+  if(r.checks.length)body.append(h("h2",{},"À savoir avant de valider"),...r.checks.map(c=>{const must=c.colour==="red"&&c.confirmable;let b=null;
+    if(must){b=h("input",{type:"checkbox",checked:c.confirmed,disabled:ro,value:c.key,onchange:safe(async()=>{try{if(dirty)throw Error("Enregistrez d'abord vos corrections.");if(!needName())throw Error("Écrivez d'abord votre nom, en haut de l'écran.");await save({confirmed:boxes.filter(x=>x.checked).map(x=>x.value)})}catch(e){b.checked=c.confirmed;throw e}})});boxes.push(b)}
+    return h(must?"label":"div",{class:"check "+(must&&c.confirmed?"green":c.colour)},b,h("span",{},c.msg,must&&h("small",{},c.confirmed?"Vérifié et confirmé":"Cocher après vérification"),c.colour==="red"&&!c.confirmable&&h("small",{},f?"Bloquant : corriger les données ou rejeter":"Rejeter ce fichier, puis ajouter le bon")))}));
+  if(f){const doubt=new Set(r.checks.map(c=>c.field)),I={},bad=new Set();const sale=r.direction==="sale",who=sale?f.customer:f.supplier;
+    body.append(h("h2",{},"Résumé"),h("dl",{},[[sale?"Client":"Fournisseur",who.name],["N° TVA",who.vat||"sans numéro"],[KIND[f.doc_kind],f.number||"sans numéro"],["Date",dmy(f.date)],["Échéance",dmy(f.due_date)],!sale&&["IBAN",f.supplier.iban],["HTVA",eur(f.total_excl)],["TVA",eur(f.total_vat)]].filter(x=>x&&x[1]).flatMap(([a,b])=>[h("dt",{},a),h("dd",{},b)]),h("dt",{},"Total"),h("dd",{class:"total"},`${eur(f.total_incl)} ${f.currency||""}`)));
+    const isDoubt=k=>{const d=doubt.has(k)||(/^total/.test(k)&&doubt.has("amounts"))||(/vat$/.test(k)&&doubt.has("partner.vat"))||(/name$/.test(k)&&doubt.has("partner.name"));if(d)bad.add(k);return d?"doubt":""};
+    const inp=(k,label,val,type)=>{const e=h("input",{value:val??"",type:type||"text",disabled:ro,oninput:()=>mark()});I[k]=e;return h("label",{class:isDoubt(k)},label,e)};
+    const sel=(k,label,val,opts)=>{const e=h("select",{disabled:ro,onchange:()=>mark()},opts.map(([v,t])=>h("option",{value:v},t)));e.value=val??"";I[k]=e;return h("label",{class:isDoubt(k)},label,e)};
+    const mark=()=>{dirty=true;btnSave.hidden=false;btnOk.hidden=true};
+    const fields=h("div",{class:"f"},sel("doc_kind","Type",f.doc_kind,Object.entries(KIND)),inp("number","Numéro",f.number),inp("date","Date",f.date,"date"),inp("due_date","Échéance",f.due_date,"date"),
+      inp("supplier.name","Fournisseur",f.supplier.name),inp("supplier.vat","TVA fournisseur",f.supplier.vat),inp("customer.name","Client",f.customer.name),inp("customer.vat","TVA client",f.customer.vat),
+      inp("supplier.iban","IBAN",f.supplier.iban),inp("payment_ref","Communication",f.payment_ref),inp("total_excl","Total HTVA",f.total_excl),inp("total_vat","TVA",f.total_vat),inp("total_incl","Total TVAC",f.total_incl),inp("ref_invoice","Facture d'origine",f.ref_invoice));
+    const grid=(rows,cols,add)=>{const t=h("table",{class:"lines"},h("tr",{},cols.map(([,l,c])=>h("th",{class:c},l)))),R=[];
+      const row=v=>{const i=cols.map(([k,l,c])=>h("input",{value:v[k]??"",class:c,"aria-label":l,disabled:ro,oninput:mark}));R.push({v,i});
+        t.append(h("tr",{},i.map((e,n)=>h("td",{},e,n===0&&v.rate==="0"&&v.categories&&v.categories[0]?h("small",{},v.categories[0]):null))))};
+      rows.forEach(row);
+      return{el:[t,!ro&&h("button",{onclick:()=>{row({});R.at(-1).i[0].focus()}},add)],changed:()=>R.some(({v,i})=>i.some((e,n)=>e.value!==(v[cols[n][0]]??""))),
+        value:()=>R.filter(({i})=>i.some(e=>e.value.trim())).map(({v,i})=>({...v,...Object.fromEntries(i.map((e,n)=>[cols[n][0],e.value.trim()]))}))}};
+    const V=grid(f.vat_lines,[["rate","Taux %","num"],["base","Base","num"],["vat","TVA","num"]],"Ajouter un taux");
+    const N=grid(f.lines,[["description","Description",""],["net","HTVA","num"],["vat_rate","Taux %","num"]],"Ajouter une ligne");
+    const opts=Object.entries(meta.concepts).filter(([,c])=>c.purchase!==sale).sort((a,b)=>a[1].label.localeCompare(b[1].label,"fr"));
+    const L=r.line_concepts.map((l,n)=>{const s=h("select",{"aria-label":"Compte ligne "+(n+1),disabled:ro,onchange:()=>{s.touched=true;mark()}},h("option",{value:""},"Choisir un compte"),opts.map(([k,c])=>h("option",{value:k},c.label)));s.value=l.concept||"";return{l,s}});
+    if(L.length)body.append(h("h2",{},"Comptes proposés"),h("table",{class:"lines"},L.map(({l,s})=>h("tr",{},h("td",{},l.description||"Sans description",h("br"),h("small",{},eur(l.net)+" EUR")),h("td",{style:"width:215px"},s,!l.sure&&!ro&&h("small",{class:"orange"},"à confirmer"))))));
+    const sit=h("select",{"aria-label":"Traitement TVA",disabled:ro,onchange:()=>mark()},h("option",{value:""},SIT[r.situation]?`Automatique : ${SIT[r.situation]}`:"Automatique"),(meta.situations[r.direction||"purchase"]||[]).map(k=>h("option",{value:k},SIT[k])));sit.value=cur.human.situation||"";
+    body.append(h("h2",{},"Traitement TVA"),sit);
+    const fixLines=!f.lines.length||r.checks.some(c=>c.id==="LINES_MISMATCH"),wrong=!ro&&(bad.size>0||["vat_lines","lines","amounts"].some(k=>doubt.has(k))||r.checks.some(c=>c.colour==="red"&&!c.confirmable));
+    body.append(part("data",ro?"Données lues":"Corriger les données",wrong,fields,h("h2",{},"TVA par taux"),...V.el.filter(Boolean),cur.format!=="ubl"&&part("lines","Corriger ou répartir les lignes",fixLines,...N.el.filter(Boolean))||""));
+    if(r.entry)body.append(part("entry",`Écriture dans Winbooks : journal ${r.entry.journal}, ${dmy(r.entry.date)}`,true,h("table",{},h("tr",{},h("th",{},"Compte"),h("th",{},"Code TVA"),h("th",{class:"num"},"Débit"),h("th",{class:"num"},"Crédit")),
+      r.entry.lines.filter(x=>x.type!=="4").map(x=>h("tr",{},h("td",{},x.account),h("td",{},x.vatcode||x.vatimput),h("td",{class:"num"},x.amount>0?eur(x.amount):""),h("td",{class:"num"},x.amount<0?eur(-x.amount):"")))),
+      h("p",{},"Grilles TVA : "+(Object.entries(r.grids).map(([k,v])=>`${k} = ${eur(v)}`).join(", ")||"aucune"))));
+    var btnSave=h("button",{hidden:true,class:"main",onclick:safe(async()=>{if(!needName())return;const x={},put=(k,v)=>{const[a,b]=k.split(".");if(b)(x[a]??={})[b]=v;else x[a]=v};
+      for(const[k,e]of Object.entries(I)){const[a,b]=k.split("."),old=(b?f[a][b]:f[a])??"";if(e.value!==old)put(k,e.value||null)}
+      if(V.changed())x.vat_lines=V.value();if(N.changed())x.lines=N.value();
+      const c={};L.forEach(({s},n)=>{if(s.touched&&s.value)c[n]=s.value});const b={};if(Object.keys(x).length)b.fields=x;if(Object.keys(c).length)b.concepts=c;if(sit.value!==(cur.human.situation||""))b.situation=sit.value;await save(b);toast("Corrections enregistrées")})},"Enregistrer et recalculer")}
+  var btnOk=h("button",{class:"main",disabled:!r.can_approve,onclick:safe(async()=>{if(!needName())return;try{await api(`docs/${cur.id}/approve`,{seal:cur.seal})}catch(e){const id=cur.id;cur=await api("docs/"+id);draw();throw e}toast("Facture validée");await next()})},r.can_approve?"Valider":"Validation bloquée");
+  body.append(part("log",`Historique (${cur.audit.length})`,false,h("table",{},cur.audit.map(a=>h("tr",{},h("td",{},new Date(a.at).toLocaleString("fr-BE")),h("td",{},a.who),h("td",{},a.action))))));
+  const foot=h("footer",{}),row=docs.find(d=>d.id===cur.id);
+  if(!ro)foot.append(...[btnSave,btnOk].filter(Boolean));
+  if(["review","approved","error"].includes(cur.status))foot.append(h("button",{class:"danger",onclick:()=>needName()&&askReject()},"Rejeter"));
+  if(["approved","rejected"].includes(cur.status)&&f)foot.append(h("button",{onclick:safe(async()=>{if(!needName())return;await api(`docs/${cur.id}/reopen`,{});toast("Facture remise dans « À valider »");await refresh(true)})},"Rouvrir"));
+  if(cur.docnumber)foot.append(h("span",{},`Pièce Winbooks n° ${cur.docnumber}`+(row&&row.batch?`, export ${row.batch}`:"")));
+  p.replaceChildren(body,foot)}
+async function save(b){await api(`docs/${cur.id}/edit`,b);dirty=false;const y=$("#panel").scrollTop;cur=await api("docs/"+cur.id);draw();$("#panel").scrollTop=y;await refresh()}
+async function next(){const i=docs.findIndex(d=>d.id===cur.id);dirty=false;await refresh();docs.length?await open(docs[Math.min(Math.max(i,0),docs.length-1)].id):blank()}
+function dialog(title,content,ok,fn){const d=$("#dlg");d.replaceChildren(h("h3",{},title),...content,h("menu",{},h("button",{class:ok?"":"main",onclick:()=>d.close()},ok?"Annuler":"Fermer"),ok&&h("button",{class:"main",onclick:safe(async()=>{await fn();d.close()})},ok)));d.showModal()}
+function askReject(){const i=h("input",{"aria-label":"Motif",placeholder:"Motif, par exemple : doublon du n° 24"});dialog("Rejeter cette facture ?",[h("p",{},"Elle ne sera pas comptabilisée. Vous pourrez la rouvrir."),i],"Rejeter",async()=>{await api(`docs/${cur.id}/reject`,{reason:i.value});toast("Facture rejetée");await next()});i.focus()}
+async function upload(files){if(!files.length||!client())return;const fd=new FormData();for(const f of files)fd.append("files",f);const r=await api("upload/"+client(),fd);toast([many(r.added,"facture ajoutée","factures ajoutées")+(r.already?`, ${many(r.already,"déjà présente","déjà présentes")}`:""),...r.refused].join(". "),r.refused.length>0);if(r.added&&tab!==TABS[0][0])await go(TABS[0][0]);else await refresh()}
+
+const G=$("#guide"),pages=[...G.querySelectorAll("section")],links=pages.map((s,n)=>h("button",{onclick:()=>guide(n)},s.dataset.t));G.querySelector(".menu").append(...links);
+function guide(n){pages.forEach((s,i)=>{s.hidden=i!==n;links[i].setAttribute("aria-current",String(i===n))});pages[n].scrollTop=0;if(meta)for(const[id,d]of[["inbox","inbox\\"+(client()||"societe")],["clients","clients"],["exports","exports\\"+(client()||"societe")]])$("#"+id).textContent=meta.data+"\\"+d;
+  G.querySelectorAll(".copy").forEach(c=>{c.querySelector("button")?.remove();c.append(copyBtn(c.querySelector("code").textContent))});if(!G.open)G.showModal()}
+G.querySelector(".end button").onclick=()=>G.close();G.onclose=()=>localStorage.guide="1";
+$("#help").onclick=()=>guide(0);
+$("#who").value=localStorage.who||"";$("#who").onchange=e=>localStorage.who=e.target.value;
+let now;$("#client").onfocus=()=>now=client();
+$("#client").onchange=safe(async()=>{if(!leave()){$("#client").value=now;return}now=localStorage.client=client();await refresh(true)});
+$("#add").onclick=()=>$("#files").click();
+$("#review").onclick=safe(()=>go(TABS[0][0]));
+$("#files").onchange=safe(async e=>{const l=[...e.target.files];e.target.value="";await upload(l)});
+let over;addEventListener("dragover",e=>{if(![...e.dataTransfer.types].includes("Files"))return;e.preventDefault();document.body.classList.add("drop");clearTimeout(over);over=setTimeout(()=>document.body.classList.remove("drop"),200)});
+addEventListener("drop",safe(async e=>{if(!e.dataTransfer.files.length)return;e.preventDefault();document.body.classList.remove("drop");await upload([...e.dataTransfer.files])}));
+$("#export").onclick=()=>{const n=count("approved");
+  if(!n)return toast("Aucune facture prête : validez d'abord une facture à l'étape 2.",true);if(!needName())return;
+  dialog("Exporter vers Winbooks",[h("p",{},`${many(n,"facture validée va","factures validées vont")} recevoir un numéro définitif. Ensuite, vous ne pourrez plus les modifier ici.`)],"Exporter",async()=>{const r=await api("export/"+client(),{});await refresh(true);
+    setTimeout(()=>dialog("C'est prêt pour Winbooks",r.zip?[copyRow(r.zip),h("ol",{},h("li",{},"Copiez ce fichier dans ",h("code",{},"C:\\winbooks\\Export"),"."),h("li",{},"Dans Winbooks, ouvrez la société et le bon exercice, puis faites un Backup."),h("li",{},"Menu Dossier, Importer : choisissez le fichier."),h("li",{},"Cliquez sur Tester. Si la liste reste vide, cliquez sur Importer.")),
+      h("p",{class:"check orange"},"Winbooks affiche un message ? Ne choisissez rien avant d'avoir lu le guide."),h("button",{onclick:()=>{$("#dlg").close();guide(2)}},"Voir les messages de Winbooks")]
+      :[h("p",{},"Cette société n'a pas de zip pour le menu Importer. Les fichiers ACT.TXT et CSF.TXT sont ici :"),copyRow(r.folder),h("p",{},"Dans WBLinkInterface : choisir ce dossier, lancer d'abord Test, puis Import si aucun avertissement n'apparaît.")]),50)})};
+$("#vat").onclick=()=>{const y=new Date(),a=h("input",{type:"date",value:`${y.getFullYear()}-01-01`}),b=h("input",{type:"date",value:`${y.getFullYear()}-12-31`}),o=h("div",{});
+  const show=safe(async()=>{const r=await api(`grids/${client()}?start=${a.value}&end=${b.value}`);o.replaceChildren(r.waiting?h("p",{class:"check orange"},many(r.waiting,"facture encore à valider","factures encore à valider")+" : total provisoire."):"",h("table",{},Object.entries(r.grids).map(([k,v])=>h("tr",{},h("td",{},"Grille "+k),h("td",{class:"num"},eur(v))))),Object.keys(r.grids).length?"":h("p",{},"Aucune facture validée sur cette période."))});
+  a.onchange=b.onchange=show;dialog("Grilles TVA",[h("p",{},"À comparer avec la déclaration préparée par Winbooks. Rien n'est envoyé."),h("div",{class:"f"},h("label",{},"Du",a),h("label",{},"Au",b)),o]);show()};
+onbeforeunload=e=>{if(dirty)e.preventDefault()};
+safe(async()=>{await refresh(true);if(!localStorage.guide)guide(0)})();
+setInterval(()=>{if(!dirty&&!$("#dlg").open&&!document.hidden)safe(()=>refresh(!cur&&docs.length===0))()},4000);
+</script>
+</body>
+</html>

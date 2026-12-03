@@ -1,0 +1,25 @@
+{
+ "version": "0.0.1",
+ "configurations": [
+  {
+   "name": "essai",
+   "runtimeExecutable": "python",
+   "runtimeArgs": [
+    "-m",
+    "compta.app",
+    "data/essai"
+   ],
+   "port": 8765
+  },
+  {
+   "name": "demo",
+   "runtimeExecutable": "python",
+   "runtimeArgs": [
+    "-m",
+    "compta.app",
+    "data/demo"
+   ],
+   "port": 8765
+  }
+ ]
+}
