@@ -51,7 +51,9 @@ python -m compta.app data --url http://192.168.1.20:8765
 
 Plain http is refused for an address on the internet: passwords would be readable.
 
-**Winbooks stays where it is.** Install the Windows program on the computer that has Winbooks, then Réglages, *Envoyer ce Winbooks vers le site en ligne*, with the address and the code made on the server. It calls the server every four seconds (no port to open in the office), sends what changed in Winbooks, and puts the exports in `C:\winbooks\Export`. If that computer is off, checking goes on but exporting waits, because the last numbers could be old.
+**Nothing to install on the Winbooks computer:** on the website, *Choisir le dossier Winbooks* sends the tables of one company (read, then deleted from the server), the export downloads its zip, and **Actualiser** sends the tables again after each import. The steps are in the website's guide.
+
+**Or automatically.** Install the Windows program on the computer that has Winbooks, then Réglages, *Envoyer ce Winbooks vers le site en ligne*, with the address and the code made on the server. It calls the server every four seconds (no port to open in the office), sends what changed in Winbooks, and puts the exports in `C:\winbooks\Export`. If that computer is off, checking goes on but exporting waits, because the last numbers could be old.
 
 What goes to the server: account numbers and names, supplier and customer cards with their bank accounts, last numbers, and number, date, total and comment of the invoices already booked. Not the bank journal, balances or ledger. Every person with access sees every company. Back up the `data` volume.
 

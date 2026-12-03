@@ -136,3 +136,42 @@ def test_winbooks_on_another_computer(server, folder, tmp_path, monkeypatch):  #
     # the office computer is off: no export with numbers that may be old
     monkeypatch.setattr(sync.wait, "__defaults__", (0.5,))
     assert "ne répond pas" in server.post("/api/export/" + cid, json={}).json()["error"]
+
+
+def test_winbooks_files_sent_from_the_browser(server, folder, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(sync, "USUAL", tmp_path / "no Winbooks on the server")
+    monkeypatch.setattr(sync, "EXPORT", tmp_path / "Export")
+    sync.EXPORT.mkdir()
+
+    def send(who, names=None):
+        return who.post("/api/import", files=[("files", (f"Dupont/{p.name}", p.read_bytes())) for p in folder.iterdir() if names is None or p.name in names])
+
+    server.post("/api/users", json=BOB)
+    bob = web()
+    bob.post("/api/login", json=BOB)
+    assert web().post("/api/import", files=[("files", ("a/x.dbf", b""))]).status_code == 401
+    assert send(bob).status_code == 409  # only the person in charge adds a company
+    assert send(server, {"PARFI_PARAM.DBF"}).status_code == 409
+    assert server.post("/api/import", files=[("files", ("a/../../evil.py", b""))]).status_code == 409
+    cid = send(server).json()["id"]
+    assert cid == "dupont" and send(bob).json()["id"] == cid  # afterwards everyone can send newer files
+    w = server.get("/api/link/" + cid).json()
+    assert w["by_hand"] and w["accounts"] and w["documents"]
+    c = server.get("/api/company/" + cid).json()
+    server.post("/api/company/" + cid, json={**c, "vat_codes_checked": True, "accounts": {"telecom": next(a for a in c["chart"] if a.startswith("61"))}})
+
+    s = app.store
+    i, _ = pipeline.add(s, cid, "a.xml", ubl([("Abonnement internet", "100.00", "21", "S", "")], day="2026-11-02"))
+    pipeline.process(s, i, use_ai=False)
+    r = pipeline.edit(s, i, "Ada", concepts={"0": "telecom"})
+    pipeline.edit(s, i, "Ada", confirmed=[x["key"] for x in r["checks"] if x["colour"] == "red" and x["confirmable"]])
+    server.post(f"/api/docs/{i}/approve", json={"seal": server.get(f"/api/docs/{i}").json()["seal"]})
+    out = server.post("/api/export/" + cid, json={}).json()
+    assert out["zip"] and not out["placed"] and server.get(f"/api/zip/{cid}/{out['batch']}").content[:2] == b"PK"
+
+    # an export can only be cancelled against files sent a moment ago
+    with s.tx() as db:
+        db.execute("UPDATE winbooks SET seen=seen-3600")
+    assert "Envoyer d'abord" in server.post("/api/cancel/" + cid, json={"batch": out["batch"]}).json()["error"]
+    send(server)
+    assert server.post("/api/cancel/" + cid, json={"batch": out["batch"]}).status_code == 200

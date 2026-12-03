@@ -11,7 +11,9 @@ import json
 import os
 import re
 import secrets
+import shutil
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -39,6 +41,7 @@ args = args.parse_args(None if __name__ == "__main__" else [])
 PORT = args.port
 URL = agent.safe_url(args.url) if args.url else ""  # refuses plain http on the internet
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"} | ({urlsplit(URL).netloc} if URL else set())
+MAX_FOLDER = 450_000_000
 COOKIE, SETUP = "compta", {"code": secrets.token_hex(4)}
 OPEN = {"/", "/logo.svg", "/api/session", "/api/login", "/api/setup"}
 ADMIN = ("/api/settings", "/api/users", "/api/companies", "/api/company/", "/api/connector", "/api/winbooks/")
@@ -221,6 +224,24 @@ def add_company(body: dict = Depends(signed)):
     return {"id": out}
 
 
+@app.post("/api/import")
+def import_winbooks(request: Request, files: list[UploadFile]):
+    """The folder of one Winbooks company, chosen in the browser."""
+    name = re.split(r"[\\/]", files[0].filename or "")[0] if re.search(r"[\\/]", files[0].filename or "") else ""
+    with tempfile.TemporaryDirectory() as t:
+        size = 0
+        for f in files:
+            base = re.split(r"[\\/]", f.filename or "")[-1]
+            size += f.size or 0
+            if size > MAX_FOLDER:
+                raise pipeline.Refused("Dossier trop volumineux.")
+            if not re.fullmatch(r"\w[\w .-]{0,60}\.dbf", base, re.I):
+                raise pipeline.Refused(f"Fichier inattendu : {base[:60]}")
+            with (Path(t) / base).open("wb") as out:
+                shutil.copyfileobj(f.file, out)
+        return {"id": sync.sent(store, Path(t), name or "societe", not URL or bool(request.state.user["admin"]))}
+
+
 ANSWERS = ("activity", "car_vat_pct", "closed_until", "vat_codes_checked")
 
 
@@ -329,7 +350,7 @@ def meta():
 def linked(client: str) -> dict:
     s = sync.state(store, client)
     ex = sync.exports(store, client) if s and s["data"] else []
-    return {"folder": s and s["folder"], "remote": bool(s and s["remote"]), "seen": s and s["seen"], "at": s and s["at"], "error": s and s["error"], "waiting": [e for e in ex if not e["arrived"]], "last": ex[0]["batch"] if ex else None}
+    return {"folder": s and s["folder"], "remote": bool(s and s["remote"]), "by_hand": bool(s and s["remote"] == sync.BY_HAND), "seen": s and s["seen"], "at": s and s["at"], "error": s and s["error"], "waiting": [e for e in ex if not e["arrived"]], "last": ex[0]["batch"] if ex else None}
 
 
 @app.post("/api/refresh/{client}")
@@ -456,7 +477,7 @@ def export(client: str, body: dict = Depends(signed)):
     sync.refresh(store, client)  # last numbers, accounts and cards as they are in Winbooks now
     folder = pipeline.export(store, client, body.get("who")).resolve()
     zip_ = next(folder.glob("*.zip"), None)
-    far = bool((sync.state(store, client) or {}).get("remote"))  # its connector brings the file within seconds
+    far = (sync.state(store, client) or {}).get("remote") == 1  # its connector brings the file within seconds
     if not far:
         place_exports()
     return {"folder": str(folder), "batch": folder.name, "zip": zip_ and zip_.name, "placed": bool(zip_) and (far or (sync.EXPORT / zip_.name).exists())}

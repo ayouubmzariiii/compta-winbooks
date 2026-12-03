@@ -26,6 +26,7 @@ USUAL, EXPORT = Path("C:/winbooks/Data"), Path("C:/winbooks/Export")
 ZIPNAME = re.compile(r"[A-Za-z0-9_-]{1,60}_\d{8}T\d{6}-\d+\.zip")
 BROKEN = (SystemExit, OSError, KeyError, ValueError, IndexError)
 _lock = threading.Lock()
+BY_HAND = 2  # value of winbooks.remote: 0 = folder on this computer, 1 = through the connector, 2 = files sent from the browser
 
 
 # ---------------------------------------------------------------- on the computer where Winbooks is
@@ -132,6 +133,8 @@ def refresh(store: Store, client_id: str, folder: str | None = None, quiet=False
     client, old = store.clients().get(client_id), state(store, client_id)
     if not client:
         raise Refused("Dossier inconnu")
+    if old and old["remote"] == BY_HAND and not folder:
+        return False  # only a person can send newer files
     if old and old["remote"] and not folder:
         return False if quiet else wait(store, client_id)
     folder = folder or (old or {}).get("folder")
@@ -204,6 +207,23 @@ def card(store: Store, db, cid: str, s: dict):
     db.execute("UPDATE partners SET ref=?, name=?, in_winbooks=1 WHERE client=? AND key=? AND kind=?", (s["ref"], s["name"], cid, key, kind))
 
 
+def sent(store: Store, folder: Path, name: str, may_add: bool) -> str:
+    """Winbooks files sent from the browser: a new company, or a newer state of a known one (found by its VAT number)."""
+    try:
+        vat = company(folder)["vat"]
+        c = next((c for c in store.clients().values() if norm_vat(c["vat"]) == vat), None)
+        if not c and not may_add:
+            raise Refused("Cette société n'est pas encore ici. Le responsable doit l'ajouter.")
+        if not c:
+            return add_company(store, {**draft(folder), "folder": name}, BY_HAND)
+        mark, snap = copied(folder, lambda t: read(t, c))
+    except (StopIteration, *BROKEN) as e:
+        raise Refused(f"Fichiers Winbooks incomplets ou illisibles. Choisir le dossier d'une seule société. Détail : {e}") from e
+    with _lock:
+        take(store, c["id"], name, mark, snap, BY_HAND)
+    return c["id"]
+
+
 def draft(folder: Path) -> dict:
     """A new company: the client file proposed from its Winbooks folder, the list to check, and the first reading."""
     def work(t):
@@ -263,6 +283,9 @@ def cancel(store: Store, client_id: str, batch: str, who: str):
     who = pipeline._who(who)
     if not state(store, client_id):
         raise Refused("Relier d'abord cette société à Winbooks : le programme doit vérifier que cet export n'y est pas.")
+    s = state(store, client_id)
+    if s["remote"] == BY_HAND and time.time() - s["seen"] > 600:
+        raise Refused("Envoyer d'abord les fichiers Winbooks actuels (bouton Actualiser) : le programme doit vérifier que cet export n'y est pas.")
     refresh(store, client_id)
     with pipeline._export_lock, store.tx() as db:
         last = exports(store, client_id)
