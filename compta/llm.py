@@ -13,7 +13,8 @@ import httpx
 
 ROOT = Path(__file__).resolve().parent.parent
 API = "https://openrouter.ai/api/v1"
-CACHE = ROOT / "data" / "llm_cache"
+DATA = ROOT / "data"
+CACHE = DATA / "llm_cache"
 _lock = threading.Lock()
 _last = [0.0]
 _verified: set[str] = set()
@@ -24,15 +25,35 @@ class LLMError(RuntimeError):
     pass
 
 
+def use(data: Path):
+    """Where the key and the answers already received are kept."""
+    global DATA, CACHE
+    DATA, CACHE = data, data / "llm_cache"
+
+
+def has_key() -> bool:
+    try:
+        return bool(api_key())
+    except LLMError:
+        return False
+
+
+def set_key(key: str):
+    if not re.fullmatch(r"sk-or-[A-Za-z0-9_-]{20,200}", key):
+        raise LLMError("Cette clé n'a pas la forme d'une clé OpenRouter (sk-or-...).")
+    f = DATA / ".env"
+    f.write_text(f"OPENROUTER_API_KEY={key}\n", encoding="utf-8")
+
+
 def api_key() -> str:
-    k = os.environ.get("OPENROUTER_API_KEY")
-    if not k and (ROOT / ".env").exists():
-        for line in (ROOT / ".env").read_text(encoding="utf-8").splitlines():
-            if line.startswith("OPENROUTER_API_KEY="):
-                k = line.split("=", 1)[1].strip()
-    if not k:
-        raise LLMError("OPENROUTER_API_KEY missing: set it in .env")
-    return k
+    for f in (DATA / ".env", ROOT / ".env"):  # the key typed on screen first
+        if f.exists():
+            for line in f.read_text(encoding="utf-8").splitlines():
+                if line.startswith("OPENROUTER_API_KEY=") and line.split("=", 1)[1].strip():
+                    return line.split("=", 1)[1].strip()
+    if k := os.environ.get("OPENROUTER_API_KEY"):
+        return k
+    raise LLMError("clé OpenRouter absente (Réglages)")
 
 
 def assert_free(model: str) -> None:

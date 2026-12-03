@@ -382,7 +382,7 @@ def evaluate(client: dict, f: dict, ctx: dict) -> dict:
     if cn and not f.get("ref_invoice"):
         flag("REF_MISSING", "La note de crédit ne mentionne pas la facture d'origine.", "ref_invoice")
     if client.get("vat_codes_checked") is False and client.get("data_class") != "synthetic":
-        flag("ACCOUNT_MISSING", f"Dossier pas encore vérifié par le comptable : contrôler comptes et codes TVA, puis mettre « vat_codes_checked » à true dans {client.get('id')}.json.")
+        flag("ACCOUNT_MISSING", f"Dossier pas encore vérifié par le comptable : contrôler comptes et codes TVA, puis cocher « Vérifié par le comptable » dans Réglages.")
     if client.get("regime", "normal") != "normal":
         flag("CLIENT_REGIME", "Régime TVA du dossier non pris en charge automatiquement (franchise, mixte ou partiel).")
     if any(c["id"] in ("FIELD_MISSING", "CURRENCY") for c in checks):
@@ -759,6 +759,8 @@ def entry(client, f, direction, cn, postings, book_date, flag) -> dict | None:
         a = str(account(client, k) or "")
         if not re.fullmatch(r"[A-Za-z0-9]{1,8}", a):  # Winbooks would cut a longer number: another account
             missing.append(f"compte « {k} »" + (f" ({a} : 8 caractères maximum)" if a else ""))
+        elif client.get("chart") and a not in client["chart"]:  # Winbooks would stop the import: "compte manquant"
+            missing.append(f"compte {a} « {C[k][0] if k in C else k} », absent ou bloqué dans Winbooks")
         return a or "?"
 
     def code(side, t, nature, rate, d, hb):

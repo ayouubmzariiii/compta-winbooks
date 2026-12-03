@@ -23,6 +23,12 @@ CREATE TABLE IF NOT EXISTS partners(client TEXT, key TEXT, name TEXT, vat TEXT, 
   concepts TEXT NOT NULL DEFAULT '[]', kind TEXT, in_winbooks INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(client, key, kind), UNIQUE(client, ref, kind));
 CREATE TABLE IF NOT EXISTS memory(client TEXT, kind TEXT, partner TEXT, line TEXT, concept TEXT, PRIMARY KEY(client, kind, partner, line, concept));
 CREATE TABLE IF NOT EXISTS counters(client TEXT, journal TEXT, year TEXT, last INTEGER, PRIMARY KEY(client, journal, year));
+CREATE TABLE IF NOT EXISTS winbooks(client TEXT PRIMARY KEY, folder TEXT NOT NULL, remote INTEGER NOT NULL DEFAULT 0, at TEXT, seen REAL, stamp TEXT, error TEXT, data TEXT);
+CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY COLLATE NOCASE, hash TEXT NOT NULL, admin INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user TEXT NOT NULL, expires REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS booked(client TEXT, journal TEXT, number TEXT, dbktype TEXT, ref TEXT, date TEXT, cents INTEGER, comment TEXT, PRIMARY KEY(client, journal, number));
+CREATE INDEX IF NOT EXISTS booked_ref ON booked(client, ref);
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, at TEXT NOT NULL, who TEXT NOT NULL, action TEXT NOT NULL, doc INTEGER,
   detail TEXT NOT NULL, chain TEXT NOT NULL);
 CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit BEGIN SELECT RAISE(ABORT,'audit log is append-only'); END;
@@ -86,6 +92,10 @@ class Store:
             if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", str(c.get("id"))):
                 raise ValueError(f"{p.name} : identifiant de dossier invalide")
             out[c["id"]] = c
+        for w in self.rows("SELECT client,data FROM winbooks WHERE data IS NOT NULL"):  # what Winbooks holds now; the accountant's own choices stay
+            if c := out.get(w["client"]):
+                d = json.loads(w["data"])
+                c.update(d, accounts={**d["accounts"], **(c.get("accounts") or {})}, last_numbers={**(c.get("last_numbers") or {}), **d["last_numbers"]})
         return out
 
     def seed_partners(self, client: dict):
@@ -131,6 +141,12 @@ class Store:
                     db.execute("INSERT OR IGNORE INTO memory VALUES(?,?,?,?,?)",
                                (client, kind, partner_key(partner) if kind == "purchase" else "", line_key(ln["description"]), ln["concept"]))
 
+    def forget(self, client: str, kind: str, partner: dict, lines: list):
+        with self.tx() as db:
+            for ln in lines:
+                db.execute("DELETE FROM memory WHERE client=? AND kind=? AND partner=? AND line=? AND concept=?",
+                           (client, kind, partner_key(partner) if kind == "purchase" else "", line_key(ln["description"]), ln["concept"]))
+
     def recall(self, client: str, kind: str, partner: dict, lines: list) -> dict:
         who = partner_key(partner) if kind == "purchase" else ""
         return {str(n): [r["concept"] for r in self.rows("SELECT concept FROM memory WHERE client=? AND kind=? AND partner=? AND line=?", client, kind, who, line_key(ln["description"]))]
@@ -148,6 +164,21 @@ class Store:
             elif same[0] or (same[1] and same[2]):
                 maybe = maybe or label
         return sure, maybe
+
+
+def in_winbooks(store: Store, client: str, ref: str, sale: bool, f: dict) -> tuple[str | None, str | None]:
+    """The same document, already booked in Winbooks by hand or by another import."""
+    sure, maybe, num = None, None, canon_number(f["number"])
+    cents = round(float(f["total_incl"] or 0) * 100)
+    kind = {(False, False): "0", (False, True): "1", (True, False): "2", (True, True): "3"}[sale, f["doc_kind"] == "credit_note"]
+    for r in store.rows("SELECT * FROM booked WHERE client=? AND ref=? AND dbktype=?", client, ref, kind):
+        label = f"pièce {r['number']} du journal {r['journal']} dans Winbooks, {r['date']}, {r['cents'] / 100:.2f} EUR"
+        named = len(num) >= 4 and num in canon_number(r["comment"])
+        if named and r["cents"] == cents:
+            sure = sure or label
+        elif named and r["date"] == f["date"] or r["cents"] == cents and r["date"] == f["date"]:
+            maybe = maybe or label
+    return sure, maybe
 
 
 def dupkey(f: dict) -> str:

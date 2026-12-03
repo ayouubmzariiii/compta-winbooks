@@ -169,3 +169,69 @@ def test_every_code_fills_the_same_boxes_as_winbooks():
             n += 1
             bad += [(c, use, rate, x)] if (x := connect.wrong(codes, c, side, t, nature, rate, d)) else []
     assert not bad and n > 130
+
+
+def test_the_program_follows_winbooks(folder, tmp_path):
+    from compta import sync
+    data = tmp_path / "d"
+    (data / "clients").mkdir(parents=True)
+    c, _ = connect.connect(folder, "parfi")
+    c = {**c, "vat_codes_checked": True, "suppliers": [], "last_numbers": {}}
+    (data / "clients/parfi.json").write_text(json.dumps(c), encoding="utf-8")
+    s = Store(data)
+
+    def xml(n, net):
+        return ubl([("Abonnement internet", net, "21", "S", "")], day="2026-11-02").replace(b">F-1<", f">{n}<".encode())
+
+    def book(journal, number, ref, cents, comment, day="20261102"):
+        rows = connect.read_dbf(folder / "PARFI_ACT.DBF")[1]
+        rows.append({"DOCTYPE": "2", "DBKCODE": journal, "DBKTYPE": "0", "DOCNUMBER": number, "DOCORDER": "001", "ACCOUNTGL": "440000", "ACCOUNTRP": ref, "DATE": day, "DATEDOC": day,
+                     "AMOUNTEUR": f"{-cents / 100:.3f}", "COMMENT": comment})
+        dbf(folder / "PARFI_ACT.DBF", connect.ACT, rows, [("WOW", "C", 1, 0), ("QUANTITY", "N", 10, 3), ("DISCDATE", "D", 8, 0), ("X", "L", 1, 0)])
+
+    before = {p.name: p.read_bytes() for p in folder.iterdir()}
+    assert sync.refresh(s, "parfi", str(folder)) and not sync.refresh(s, "parfi")  # nothing changed: nothing read
+    assert before == {p.name: p.read_bytes() for p in folder.iterdir()}
+    ref = s.partner("parfi", {"vat": SUP}, "purchase")["ref"]
+
+    # an account that Winbooks does not have blocks; once created there, it is accepted
+    i, _ = pipeline.add(s, "parfi", "a.xml", xml("INV-501", "100.00"))
+    pipeline.process(s, i, use_ai=False)
+    assert pipeline.edit(s, i, "Ana", concepts={"0": "telecom"})["can_approve"]
+    acf = connect.read_dbf(folder / "PARFI_ACF.DBF")[1]
+    dbf(folder / "PARFI_ACF.DBF", ["TYPE", "NUMBER", "NAME11", "CENTRALID"], [r for r in acf if r["NUMBER"] != "616201"])
+    sync.refresh(s, "parfi")
+    r = json.loads(s.rows("SELECT result FROM docs WHERE id=?", i)[0]["result"])
+    assert not r["can_approve"] and any("616201" in x["msg"] and "Winbooks" in x["msg"] for x in r["checks"])
+    dbf(folder / "PARFI_ACF.DBF", ["TYPE", "NUMBER", "NAME11", "CENTRALID"], acf)
+
+    # numbers typed by hand in Winbooks are followed, and a document typed there is seen as a duplicate
+    book("ACHATS", "20260007", ref, 24200, "FA INV-502")
+    sync.refresh(s, "parfi")
+    j, _ = pipeline.add(s, "parfi", "b.xml", xml("INV-502", "200.00"))
+    pipeline.process(s, j, use_ai=False)
+    assert any(x["id"] == "DUPLICATE" and "20260007" in x["msg"] for x in json.loads(s.rows("SELECT result FROM docs WHERE id=?", j)[0]["result"])["checks"])
+    pipeline.approve(s, i, "Ana")
+    out = pipeline.export(s, "parfi", "Ana")
+    assert s.rows("SELECT docnumber FROM docs WHERE id=?", i)[0]["docnumber"] == "20260008"
+
+    # an export that never arrived can be taken back, one that arrived cannot
+    assert not sync.exports(s, "parfi")[0]["arrived"]
+    sync.cancel(s, "parfi", out.name, "Ana")
+    assert not out.exists() and s.rows("SELECT status,docnumber FROM docs WHERE id=?", i)[0] == {"status": "approved", "docnumber": None}
+    out = pipeline.export(s, "parfi", "Ana")
+    assert s.rows("SELECT docnumber FROM docs WHERE id=?", i)[0]["docnumber"] == "20260008"
+    book("ACHATS", "20260008", ref, 12100, "INV-501 Zorba")
+    with pytest.raises(pipeline.Refused, match="déjà dans Winbooks"):
+        sync.cancel(s, "parfi", out.name, "Ana")
+    assert sync.exports(s, "parfi")[0]["arrived"] == 1
+
+    # another company's folder is refused, and the last good reading stays
+    (data / "clients/other.json").write_text(json.dumps({**c, "id": "other", "vat": SUP}), encoding="utf-8")
+    with pytest.raises(pipeline.Refused, match="numéro de TVA"):
+        sync.refresh(s, "other", str(folder))
+    (folder / "PARFI_ACT.DBF").write_bytes(b"x")
+    with pytest.raises(pipeline.Refused):
+        sync.refresh(s, "parfi")
+    assert sync.state(s, "parfi")["error"] and s.clients()["parfi"]["chart"]
+    assert s.audit_intact()

@@ -152,7 +152,9 @@ def top(counter: Counter):
     return counter.most_common(1)[0][0] if counter else None
 
 
-def connect(folder: Path, cid: str) -> tuple[dict, str]:
+def connect(folder: Path, cid: str, known: dict | None = None) -> tuple[dict, str]:
+    """known: the client file already in use, whose journals and accounts count when reading the history."""
+    known = known or {}
     paths = {t: find(folder, t) for t in ("ACT", "CSF", "ACF", "CODEVAT", "PARAM")}
     if lost := [t for t in ("ACT", "CSF", "ACF", "PARAM") if not paths[t]]:
         raise SystemExit(f"Tables introuvables dans {folder} : {', '.join(lost)}. Si le dossier est en version SQL, il n'a pas de fichiers DBF : demander une copie DBF au fournisseur Winbooks.")
@@ -187,7 +189,7 @@ def connect(folder: Path, cid: str) -> tuple[dict, str]:
         warn.append(f"Aucun journal de ce type dans le dernier exercice, à créer dans Winbooks et à compléter dans « journals » : {', '.join(absent)}.")
     seen = defaultdict(set)
     for r in inv:
-        if r["DBKCODE"] in out["journals"].values() and r["DOCNUMBER"].isdigit():
+        if r["DBKCODE"] in {*out["journals"].values(), *(known.get("journals") or {}).values()} and r["DOCNUMBER"].isdigit():
             seen[r["DBKCODE"], str(int(r["DATE"][:4]) - (int(r["DATE"][4:6]) < start))].add(r["DOCNUMBER"])
     out["last_numbers"] = {}
     for (j, y), ns in sorted(seen.items()):
@@ -221,7 +223,7 @@ def connect(folder: Path, cid: str) -> tuple[dict, str]:
             free = next((x for n in range(99) if (x := str(int(a) + n)) not in chart and x not in {y for y, _ in create}), None)
             create.append((free, label[:40].strip()))
         notes.append((k, accounts.get(k), label if k not in accounts else "", "possible : " + ", ".join(f"{x} {chart[x]}" for x in guess) if guess else ""))
-    out["accounts"] = accounts
+    out["accounts"] = accounts = {**accounts, **(known.get("accounts") or {})}
 
     # --- VAT codes: kept only when the dossier's own table gives the right rate and the same return boxes as this program
     vat_codes, bad, rare = {}, [], []
@@ -278,12 +280,12 @@ def connect(folder: Path, cid: str) -> tuple[dict, str]:
     def table(rows):
         return "\n".join("  " + " | ".join(str(x if x not in (None, "") else "-") for x in r) for r in rows)
     report = f"""À VÉRIFIER PAR LE COMPTABLE : {name} ({vat})
-Tout ce qui suit est une proposition tirée de la copie du dossier. Aucune pièce ne peut être validée tant que "vat_codes_checked" n'est pas true dans {cid}.json.
+Tout ce qui suit est une proposition tirée de la copie du dossier. Aucune pièce ne peut être validée tant que "vat_codes_checked" n'est pas true dans {cid}.json (case « vérifié par le comptable » dans Réglages).
 
 1. ALERTES
 {chr(10).join('  ' + w for w in warn) or '  aucune'}
 
-2. À REMPLIR DANS {cid}.json
+2. À REMPLIR À L'ÉCRAN (bouton Réglages) OU DANS {cid}.json
   activity       activité de la société, en quelques mots
   car_vat_pct    % de TVA déductible sur les voitures (50 au plus)
   closed_until   dernier jour de la dernière période clôturée, par exemple "2026-09-30"
@@ -294,12 +296,12 @@ Tout ce qui suit est une proposition tirée de la copie du dossier. Aucune pièc
   Exercices dans Winbooks : {', '.join(years)} (une facture d'un autre exercice ne pourra pas être importée)
   Premier mois de l'exercice : {start}
   Si quelqu'un continue d'encoder à la main dans les mêmes journaux, prévoir un journal réservé à ce programme, ou mettre ces numéros à jour avant chaque export.
-  Après la création d'un journal ou d'un exercice dans Winbooks : recopier le dossier et relancer cet outil avec --zip.
+  Après la création d'un journal ou d'un exercice dans Winbooks : rien à faire si la société est reliée à Winbooks ; sinon recopier le dossier et relancer cet outil avec --zip.
 
 4. COMPTES CENTRAUX
 {table([(k, a, chart.get(a, ''), n) for k, a, n in notes[:len(CENTRAL)]])}
 
-5. UN COMPTE PAR CATÉGORIE (« - » = à choisir dans le plan comptable et à mettre dans « accounts », sinon ces pièces restent bloquées)
+5. UN COMPTE PAR CATÉGORIE (« - » = à choisir dans le plan comptable, dans Réglages ou dans « accounts », sinon ces pièces restent bloquées)
 {table([(k, a, chart.get(a, n), x) for k, a, n, x in notes[len(CENTRAL):]])}
 
   Comptes que rien ne remplace dans ce plan : les créer dans Winbooks avec ce numéro et ce nom, recopier le dossier, puis relancer cet outil. Ils seront reconnus.

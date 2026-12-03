@@ -15,12 +15,42 @@ Design and rules: [docs/PLAN.md](docs/PLAN.md). Legal and technical sources: `do
 
 The full guide, in French, is in the program (button **Guide**).
 
-## Start
+## Install on a Windows computer
 
-Needs Windows, Python 3.11 or newer, and a free OpenRouter key for PDF and scans.
+Download `ComptaWinbooks-Installer.exe` from the [releases](../../releases/latest) and open it. No administrator rights needed. It adds the program to the Start menu, with an icon on the desktop and a start with Windows if you tick them. Close the window and it keeps running next to the clock, to follow Winbooks; **Quitter** is in that icon's menu.
 
-1. Create a file `.env` next to this one with the line `OPENROUTER_API_KEY=...`. It is never sent to git.
-2. Double-click `demarrer.bat`. It installs what is missing, starts the program and opens http://127.0.0.1:8765.
+The installer is not signed, so Windows may say that it protected your computer: More info, Run anyway.
+
+Then everything is on screen: **Réglages** adds the company found in Winbooks, and takes the free OpenRouter key. Data is in `%LOCALAPPDATA%\Compta Winbooks`; removing the program leaves it there.
+
+A new version: push a tag (`v1.0.1`). GitHub builds the installer, installs it on a clean Windows, reads a PDF and a scan with it, and publishes it.
+
+## On a server, for several people
+
+```
+DOMAIN=compta.exemple.be docker compose -f deploy/server/docker-compose.yml up -d --build
+```
+
+The domain must point to the server. Caddy obtains the https certificate. `docker compose -f deploy/server/docker-compose.yml logs app` shows the code to create the first account; that person gives access to the others in **Réglages**.
+
+Inside an office network, without a domain, on any computer with Python:
+
+```powershell
+python -m compta.app data --url http://192.168.1.20:8765
+```
+
+Plain http is refused for an address on the internet: passwords would be readable.
+
+**Winbooks stays where it is.** Install the Windows program on the computer that has Winbooks, then Réglages, *Relier à un serveur*, with the address and the code made on the server. It calls the server every four seconds (no port to open in the office), sends what changed in Winbooks, and puts the exports in `C:\winbooks\Export`. If that computer is off, checking goes on but exporting waits, because the last numbers could be old.
+
+What goes to the server: account numbers and names, supplier and customer cards with their bank accounts, last numbers, and number, date, total and comment of the invoices already booked. Not the bank journal, balances or ledger. Every person with access sees every company. Back up the `data` volume.
+
+## Start from the source
+
+Needs Windows, Python 3.11 or newer.
+
+1. Double-click `demarrer.bat`. It installs what is missing, starts the program and opens http://127.0.0.1:8765.
+2. Put the OpenRouter key in **Réglages**, or in a file `.env` next to this one: `OPENROUTER_API_KEY=...`. It is never sent to git.
 
 Without the launcher:
 
@@ -57,21 +87,21 @@ python -m compta.app data/essai
 ## Connect a Winbooks company
 
 1. New company: create it in Winbooks first, with its VAT number, its book year (twelve months) and the standard chart of accounts.
-2. Close Winbooks and **copy** the company's folder, for example `C:\winbooks\Data\Dupont`, to another place. The copy is only read, and nothing leaves the computer.
-3. Let the program prepare the client file from it: name, VAT number, book year, journals, last numbers, central accounts, VAT codes, every supplier with the accounts it is usually booked on.
-
-```powershell
-python -m compta.connect "C:/copie/Dupont" dupont
-```
-
-4. Read `data/clients/dupont_a_verifier.txt` with the accountant. Winbooks' standard chart has almost no detailed expense accounts (61...): the file lists the ones to create, with a number and a name. Create them in Winbooks, copy the folder again, delete `data/clients/dupont.json`, run step 3 again: they are then recognised.
-5. Fill in the car percentage, the activity and the closed period in `data/clients/dupont.json`, then set `vat_codes_checked` to `true`. Until then every document stays blocked.
-6. Start the program, validate a few invoices, export.
-7. Open a **copy** of the company in Winbooks, menu Dossier > Importer, choose the `.zip` of the exported folder (copying it to `C:\winbooks\Export` first makes it easy to find), press **Tester**, then **Importer** if the list is empty. Then compare with the same invoices typed by hand.
+2. **Réglages**: companies found in `C:\winbooks\Data` are listed, press **Ajouter**. The client file is prepared from Winbooks (only read): name, VAT number, book year, journals, last numbers, central accounts, VAT codes, every supplier with the accounts it is usually booked on.
+3. Read the report with the accountant. Winbooks' standard chart has almost no detailed expense accounts (61...): the report lists the ones to create, with a number and a name. Create them in Winbooks, press **Actualiser**, and choose them in "Compte de chaque catégorie".
+4. Fill in the activity, the car percentage and the closed period, then tick **Vérifié par le comptable**. Until then every document stays blocked.
+5. Validate a few invoices, export.
+6. Open a **copy** of the company in Winbooks, menu Dossier > Importer, choose the `.zip` of the exported folder (copying it to `C:\winbooks\Export` first makes it easy to find), press **Tester**, then **Importer** if the list is empty. Then compare with the same invoices typed by hand.
 
 Winbooks' messages in that list: "écritures existent déjà" = this batch is already in, stop. "Le nom du dossier est différent" = wrong company, stop. "Rupture de numérotation" = a late invoice in an earlier month, or numbers that do not follow: choose Accepter only for a late invoice. Anything else: ask the accountant.
 
-After creating a journal or a book year in Winbooks, or changing the name or options of a purchase or sales journal, copy the company's folder again and run this (the import gives the journals the name and options of the last copy):
+### Stay in step with Winbooks
+
+A company added in Réglages follows Winbooks from the start; for one made by hand, press **Relier à Winbooks** once. The program reads the live folder (read only, Winbooks may stay open): usable accounts, cards, last numbers, invoices already booked, journals and book years. It reads again after every change, before every export, and when you press **Actualiser**. An account that Winbooks does not have is blocked, an invoice already typed in Winbooks is shown as a duplicate, and an export that was never imported can be cancelled.
+
+All of it stays in the local database. The only thing a model ever receives from it is the usual category of a supplier ("advertising"), and only when AI is allowed for that company.
+
+Without this link: after creating a journal or a book year in Winbooks, or changing the name or options of a purchase or sales journal, copy the company's folder again and run this (the import gives the journals the name and options of the last copy):
 
 ```powershell
 python -m compta.connect "C:/copie/Dupont" dupont --zip
@@ -94,6 +124,8 @@ Winbooks' own Test can also be run from here, without WBLinkInterface (Winbooks 
 ```powershell
 C:\Windows\SysWOW64\WindowsPowerShell1.0\powershell.exe -ExecutionPolicy Bypass -File tests\winbooks_test.ps1 demo_import
 ```
+
+The same client file can be made from a copy of the folder, without the screen: `python -m compta.connect "C:/copie/Dupont" dupont`.
 
 SQL dossiers have no DBF files: the client file is then written by hand, as below.
 

@@ -1,0 +1,120 @@
+"""Server mode: login, rights, and the whole way Winbooks computer -> server -> Winbooks computer."""
+import threading
+
+import pytest
+from fastapi.testclient import TestClient
+from test_connect import folder  # noqa: F401
+from test_review import ubl
+
+from compta import agent, app, auth, pipeline, sync
+from compta.store import Store
+
+HOST = "http://localhost:8765"
+ADA, BOB = {"name": "Ada", "password": "correct horse"}, {"name": "Bob", "password": "battery staple"}
+
+
+def web(**headers):
+    return TestClient(app.app, base_url=HOST, headers={"x-compta": "1", **headers})
+
+
+@pytest.fixture
+def server(tmp_path, monkeypatch):
+    monkeypatch.setattr(app, "store", Store(tmp_path / "server"))
+    monkeypatch.setattr(app, "URL", HOST)
+    monkeypatch.setattr(app, "remote", {"at": None, "list": []})
+    monkeypatch.setattr(auth, "_fails", {})
+    c = web()
+    assert c.post("/api/setup", json={**ADA, "code": "wrong"}).status_code == 409
+    assert c.post("/api/setup", json={**ADA, "code": app.SETUP["code"]}).status_code == 200
+    return c
+
+
+def test_the_login_protects_everything(server):
+    out = web()
+    for path in ("/api/meta", "/api/docs?client=x&status=review", "/api/docs/1/page/0", "/api/settings", "/api/zip/x/y", "/api/link/x"):
+        assert out.get(path).status_code == 401, path
+    for path in ("/api/export/x", "/api/upload/x", "/api/users", "/api/company/x", "/api/agent", "/api/agent/read", "/api/refresh/x"):
+        assert out.post(path, json={}).status_code == 401, path
+    assert out.post("/api/setup", json={**BOB, "code": app.SETUP["code"]}).status_code == 409  # only once
+    assert out.get("/api/session", headers={"host": "evil.example"}).status_code == 403
+    assert out.post("/api/login", json=ADA, headers={"x-compta": ""}).status_code == 403
+
+    assert server.post("/api/users", json=BOB).status_code == 200
+    bob = web()
+    assert bob.post("/api/login", json=BOB).status_code == 200 and bob.get("/api/meta").status_code == 200
+    cookie = bob.cookies.jar.__iter__().__next__()
+    assert cookie.has_nonstandard_attr("HttpOnly")
+    for path in ("/api/settings", "/api/users", "/api/connector", "/api/companies", "/api/company/x", "/api/winbooks/x"):
+        assert bob.post(path, json={}).status_code == 403, path
+    assert server.post("/api/users", json={"remove": "Ada"}).status_code == 409  # the last one in charge stays
+    assert server.post("/api/users", json={"remove": "Bob"}).status_code == 200 and bob.get("/api/meta").status_code == 401
+
+    for _ in range(5):
+        out.post("/api/login", json={**ADA, "password": "guess"})
+    assert "Trop d'essais" in out.post("/api/login", json=ADA).json()["error"]
+
+
+def test_plain_http_stays_in_the_office():
+    for ok in ("https://compta.exemple.be", "http://192.168.1.20:8765", "http://serveur:8765/"):
+        assert agent.safe_url(ok) == ok.rstrip("/")
+    for bad in ("http://compta.exemple.be", "http://93.184.216.34:8765", "ftp://x", "https://x/path", "compta.exemple.be"):
+        with pytest.raises(pipeline.Refused):
+            agent.safe_url(bad)
+
+
+def test_winbooks_on_another_computer(server, folder, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(sync, "USUAL", tmp_path / "no Winbooks on the server")
+    monkeypatch.setattr(sync, "EXPORT", tmp_path / "Export")
+    sync.EXPORT.mkdir()
+    code = server.post("/api/connector", json={}).json()["code"]
+    office = web(authorization="Bearer " + code)
+    with pytest.raises(pipeline.Refused, match="code du connecteur"):
+        agent.once(web(authorization="Bearer nope"))
+
+    def during(call):
+        """What the connector does every few seconds, while the screen waits."""
+        stop = threading.Event()
+        t = threading.Thread(target=lambda: [agent.once(office, [folder]) for _ in iter(lambda: stop.wait(0.1), True)])
+        t.start()
+        try:
+            return call()
+        finally:
+            stop.set()
+            t.join()
+
+    agent.once(office, [folder])
+    found = [c for c in server.get("/api/companies").json() if c["remote"]]
+    assert len(found) == 1
+    cid = during(lambda: server.post("/api/companies", json=found[0])).json()["id"]
+    assert server.get("/api/link/" + cid).json()["remote"] and server.get("/api/meta").json()["winbooks"][cid]["at"]
+    c = server.get("/api/company/" + cid).json()
+    assert c["chart"] and not c["vat_codes_checked"] and c["report"]
+    bad = server.post("/api/company/" + cid, json={**c, "vat_codes_checked": True, "accounts": {"telecom": "999999"}})
+    assert bad.status_code == 409 and "999999" in bad.json()["error"]
+    account = next(iter(a for a in c["chart"] if a.startswith("61")))
+    assert server.post("/api/company/" + cid, json={**c, "car_vat_pct": "35", "vat_codes_checked": True, "accounts": {"telecom": account}}).status_code == 200
+    s = app.store
+    assert s.clients()[cid]["accounts"]["telecom"] == account and s.clients()[cid]["car_vat_pct"] == 35
+
+    i, _ = pipeline.add(s, cid, "a.xml", ubl([("Abonnement internet", "100.00", "21", "S", "")], day="2026-11-02"))
+    pipeline.process(s, i, use_ai=False)
+    r = pipeline.edit(s, i, "Ada", concepts={"0": "telecom"})
+    d = server.get(f"/api/docs/{i}").json()
+    for x in [x["key"] for x in r["checks"] if x["colour"] == "red" and x["confirmable"]]:
+        pipeline.edit(s, i, "Ada", confirmed=[x])
+    d = server.get(f"/api/docs/{i}").json()
+    a = server.post(f"/api/docs/{i}/approve", json={"seal": d["seal"], "who": "Someone else"})
+    assert a.status_code == 200, a.text
+    assert s.rows("SELECT who FROM audit WHERE doc=? ORDER BY id DESC", i)[0]["who"] == "Ada"  # the session decides, not the body
+
+    # export reads Winbooks first, through the connector, which then brings the zip to Winbooks
+    out = during(lambda: server.post("/api/export/" + cid, json={})).json()
+    agent.once(office, [folder])
+    assert (sync.EXPORT / out["zip"]).read_bytes() == server.get(f"/api/zip/{cid}/{out['batch']}").content
+    during(lambda: server.post("/api/cancel/" + cid, json={"batch": out["batch"]}))
+    agent.once(office, [folder])
+    assert not list(sync.EXPORT.iterdir()) and s.rows("SELECT status FROM docs WHERE id=?", i)[0]["status"] == "approved"
+
+    # the office computer is off: no export with numbers that may be old
+    monkeypatch.setattr(sync.wait, "__defaults__", (0.5,))
+    assert "ne répond pas" in server.post("/api/export/" + cid, json={}).json()["error"]

@@ -1,0 +1,18 @@
+# DOMAIN=compta.exemple.be docker compose up -d --build     then: docker compose logs app   (code for the first account)
+services:
+  app:
+    build: ../..
+    restart: unless-stopped
+    environment:
+      COMPTA_URL: https://${DOMAIN:?the address of the server, for example compta.exemple.be}
+      FORWARDED_ALLOW_IPS: "*" # only caddy can reach this container: no port is published
+    volumes: [data:/data]
+  caddy: # https, with a certificate it obtains and renews by itself
+    image: caddy:2
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN} --to app:8765
+    ports: ["80:80", "443:443"]
+    volumes: [certificates:/data]
+volumes:
+  data:
+  certificates:

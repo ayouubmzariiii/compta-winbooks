@@ -1,0 +1,46 @@
+name: windows
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  installer:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt pyinstaller pystray
+      - run: python -m pytest tests -q
+      - name: program
+        run: >
+          pyinstaller --noconfirm --windowed --name "Compta Winbooks" --icon compta/logo.ico --paths .
+          --add-data "compta/index.html;compta" --add-data "compta/logo.svg;compta" --add-data "compta/logo.ico;compta"
+          --collect-data rapidocr_onnxruntime --collect-submodules uvicorn --hidden-import pystray._win32
+          --exclude-module pytest --exclude-module tkinter deploy/windows/main.py
+      - name: installer
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          $v = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "0.0.0" }
+          & $iscc "/DVersion=$v" deploy\windows\installer.iss
+          if ($LASTEXITCODE) { exit 1 }
+      - name: install it, use it, remove it
+        run: ./deploy/windows/check.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: check
+          path: dist/check/*
+          if-no-files-found: ignore
+      - name: publish
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME dist/ComptaWinbooks-Installer.exe --title "Compta Winbooks $env:GITHUB_REF_NAME" --notes "Télécharger ComptaWinbooks-Installer.exe et l'ouvrir. Windows peut afficher « Windows a protégé votre ordinateur », car le programme n'est pas signé : Informations complémentaires, puis Exécuter quand même."
