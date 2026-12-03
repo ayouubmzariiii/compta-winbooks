@@ -15,6 +15,7 @@ button:hover:not(:disabled){border-color:var(--brand)}
 button:disabled{opacity:.5;cursor:not-allowed}
 button.main{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
 button.main:hover:not(:disabled){background:#084450}
+a.btn{display:inline-block;border:1px solid var(--line);border-radius:8px;padding:7px 13px;color:var(--brand);font-weight:600;text-decoration:none;background:#fff}a.btn:hover{border-color:var(--brand)}
 button.danger{color:var(--red)}
 #wb.ok::before,#wb.bad::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;background:#2c9a5b}#wb.bad::before{background:#d0473c}
 :focus-visible{outline:3px solid #3f9fb0;outline-offset:1px}
@@ -242,8 +243,8 @@ dialog .f label,.copy label,.login label{color:var(--soft);font-size:13px}.copy 
     <p>Il reste un point rouge : cochez-le après vérification, ou corrigez les données. Si la société n'est pas encore vérifiée par le comptable, toutes ses factures sont bloquées.</p>
     <h4>J'ai validé par erreur.</h4>
     <p>Avant l'export : onglet « Validées », puis <b>Rouvrir</b>. Après l'export, si le zip n'est pas encore importé, annulez l'export avec le bouton Winbooks. Une fois importée, la facture se corrige dans Winbooks.</p>
-    <h4>J'ai fermé l'écran d'export sans copier le zip.</h4>
-    <p>Il est toujours là. Chaque export a son dossier ici :</p>
+    <h4>Je ne retrouve plus le zip d'un export.</h4>
+    <p>Onglet « Exportées » : choisissez une facture, puis <b>Télécharger le zip</b>. Chaque export a son dossier ici :</p>
     <div class="copy"><code id="exports"></code></div>
     <h4>Mes documents partent-ils sur internet ?</h4>
     <p>Un XML Peppol n'a pas besoin d'IA pour être lu. Les PDF et scans d'une vraie société sont lus par le programme lui-même, sauf accord écrit du client noté dans Réglages.</p>
@@ -277,6 +278,7 @@ const count=s=>meta.counts.filter(x=>x.client===client()&&s.includes(x.status)).
 const drawn={};function changed(k,v){v=JSON.stringify(v);if(drawn[k]===v)return false;drawn[k]=v;return true}
 const copyRow=t=>h("div",{class:"copy"},h("code",{},t),copyBtn(t));
 function copyBtn(t){return h("button",{onclick:safe(async e=>{await navigator.clipboard.writeText(t);e.target.textContent="Copié";setTimeout(()=>e.target.textContent="Copier",1500)})},"Copier")}
+const zipLink=(batch,text)=>h("a",{class:"btn",href:`/api/zip/${encodeURIComponent(client())}/${encodeURIComponent(batch)}`,download:""},text);
 function needName(){const w=$("#who");if(w.value.trim().length>1)return true;w.focus();toast("Écrivez d'abord votre nom, en haut de l'écran.",true);return false}
 
 async function loadMeta(){meta=await api("meta");const s=$("#client"),v=s.value||localStorage.client;
@@ -363,7 +365,7 @@ function draw(){drawView();const p=$("#panel"),r=cur.result,f=cur.fields,ro=cur.
   if(!ro)foot.append(...[btnSave,btnOk].filter(Boolean));
   if(["review","approved","error"].includes(cur.status))foot.append(h("button",{class:"danger",onclick:()=>needName()&&askReject()},"Rejeter"));
   if(["approved","rejected"].includes(cur.status)&&f)foot.append(h("button",{onclick:safe(async()=>{if(!needName())return;await api(`docs/${cur.id}/reopen`,{});toast("Facture remise dans « À valider »");await refresh(true)})},"Rouvrir"));
-  if(cur.docnumber)foot.append(h("span",{},`Pièce Winbooks n° ${cur.docnumber}`+(row&&row.batch?`, export ${row.batch}`:"")));
+  if(cur.docnumber)foot.append(h("span",{},`Pièce Winbooks n° ${cur.docnumber}`+(row&&row.batch?`, export ${row.batch}`:"")),row&&row.batch&&cur.status==="exported"?zipLink(row.batch,"Télécharger le zip"):"");
   p.replaceChildren(body,foot)}
 async function save(b){await api(`docs/${cur.id}/edit`,b);dirty=false;const y=$("#panel").scrollTop;cur=await api("docs/"+cur.id);draw();$("#panel").scrollTop=y;await refresh()}
 async function next(){const i=docs.findIndex(d=>d.id===cur.id);dirty=false;await refresh();docs.length?await open(docs[Math.min(Math.max(i,0),docs.length-1)].id):blank()}
@@ -380,7 +382,7 @@ function login(){const d=$("#dlg");if(d.dataset.login)return;d.dataset.login="1"
     h("img",{src:"/logo.svg",alt:"",width:"56"}),h("h3",{},S.setup?"Créer le compte du responsable":"Se connecter"),S.setup&&lc,ln,lp,h("button",{class:"main"},S.setup?"Créer le compte":"Se connecter")));d.showModal();(S.setup?c:n).focus()}
 $("#dlg").addEventListener("cancel",e=>{if(e.target.dataset.login)e.preventDefault()});
 $("#out").onclick=safe(async()=>{await api("logout",{});location.reload()});
-async function start(){S=await api("session");if(S.server&&!S.user)return login();const admin=!S.server||S.user.admin;
+async function start(){S=await api("session");if(S.server&&!S.user)return login();if(S.server)$("#toast").hidden=true;const admin=!S.server||S.user.admin;
   if(S.server){$("#who").value=S.user.name;$("#who").closest("label").hidden=true;$("#out").hidden=false;$("#out").textContent="Déconnexion : "+S.user.name}
   $("#cfg").hidden=!admin;S.admin=admin;await refresh(true);if(!localStorage.guide)guide(0)}
 
@@ -435,10 +437,10 @@ let over;addEventListener("dragover",e=>{if(![...e.dataTransfer.types].includes(
 addEventListener("drop",safe(async e=>{if(!e.dataTransfer.files.length)return;e.preventDefault();document.body.classList.remove("drop");await upload([...e.dataTransfer.files])}));
 $("#export").onclick=()=>{const n=count("approved");
   if(!n)return toast("Aucune facture prête : validez d'abord une facture à l'étape 2.",true);if(!needName())return;
-  dialog("Exporter vers Winbooks",[meta.winbooks[client()].waiting.length?h("p",{class:"check orange"},"Un export précédent n'est pas encore dans Winbooks. Importez-le d'abord, ou annulez-le avec le bouton Winbooks en haut."):"",h("p",{},`${many(n,"facture validée va","factures validées vont")} recevoir un numéro définitif. Ensuite, vous ne pourrez plus les modifier ici.`)],"Exporter",async()=>{const r=await api("export/"+client(),{});await refresh(true);
-    setTimeout(()=>dialog("C'est prêt pour Winbooks",r.zip?[copyRow(r.zip),r.placed?h("p",{class:"check green"},"Le fichier est déjà là où Winbooks le cherche : C:\\winbooks\\Export."):"",h("p",{},h("a",{href:`/api/zip/${client()}/${r.batch}`},"Télécharger le fichier")),h("ol",{},!r.placed&&h("li",{},"Mettez ce fichier dans ",h("code",{},"C:\\winbooks\\Export"),", sur l'ordinateur où se trouve Winbooks."),h("li",{},"Dans Winbooks, ouvrez la société et le bon exercice, puis faites un Backup."),h("li",{},"Menu Dossier, Importer : choisissez le fichier."),h("li",{},"Cliquez sur Tester. Si la liste reste vide, cliquez sur Importer.")),
+  dialog("Exporter vers Winbooks",[meta.winbooks[client()].waiting.length?h("p",{class:"check orange"},"Un export précédent n'est pas encore dans Winbooks. Importez-le d'abord, ou annulez-le avec le bouton Winbooks en haut."):"",h("p",{},`${many(n,"facture validée va","factures validées vont")} recevoir un numéro définitif. Ensuite, vous ne pourrez plus les modifier ici.`)],"Exporter",async()=>{const r=await api("export/"+client(),{}),dl=zipLink(r.batch,S.server?"Télécharger à nouveau":"Télécharger le zip");if(S.server)dl.click();await refresh(true);
+    setTimeout(()=>dialog("C'est prêt pour Winbooks",r.zip?[S.server?h("p",{},"Le zip est dans vos téléchargements : ",h("code",{},r.zip)):copyRow(r.zip),r.placed?h("p",{class:"check green"},"Le fichier est déjà là où Winbooks le cherche : C:\\winbooks\\Export."):"",h("p",{},dl),h("ol",{},!r.placed&&h("li",{},"Mettez ce fichier dans ",h("code",{},"C:\\winbooks\\Export"),", sur l'ordinateur où se trouve Winbooks."),h("li",{},"Dans Winbooks, ouvrez la société et le bon exercice, puis faites un Backup."),h("li",{},"Menu Dossier, Importer : choisissez le fichier."),h("li",{},"Cliquez sur Tester. Si la liste reste vide, cliquez sur Importer.")),
       h("p",{class:"check orange"},"Winbooks affiche un message ? Ne choisissez rien avant d'avoir lu le guide."),h("button",{onclick:()=>{$("#dlg").close();guide(2)}},"Voir les messages de Winbooks")]
-      :[h("p",{},"Cette société n'a pas de zip pour le menu Importer. Les fichiers ACT.TXT et CSF.TXT sont ici :"),copyRow(r.folder),h("p",{},"Dans WBLinkInterface : choisir ce dossier, lancer d'abord Test, puis Import si aucun avertissement n'apparaît.")]),50)})};
+      :[h("p",{},"Cette société n'a pas de zip pour le menu Importer. Utilisez les fichiers ACT.TXT et CSF.TXT."),S.server?h("p",{},dl):copyRow(r.folder),h("p",{},"Dans WBLinkInterface : choisir ce dossier, lancer d'abord Test, puis Import si aucun avertissement n'apparaît.")]),50)})};
 $("#wb").onclick=safe(async()=>{const id=client();let w=await api("link/"+id);const at=t=>new Date(t).toLocaleString("fr-BE",{dateStyle:"short",timeStyle:"short"});
   const box=h("div",{}),i=h("input",{"aria-label":"Dossier de la société dans Winbooks",value:w.folder||w.guess||"",placeholder:"C:\\winbooks\\Data\\Dupont"});
   const read=h("button",{class:"main",onclick:safe(async()=>{read.disabled=true;read.textContent="Lecture...";try{w=await api("winbooks/"+id,{folder:i.value});toast("Winbooks est lu")}finally{read.disabled=false;show();await refresh()}})});

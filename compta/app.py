@@ -6,6 +6,7 @@ python -m compta.app [data folder] --url https://miwa.ink   server mode: login r
 Files dropped in <data>/inbox/<client id>/ are picked up automatically.
 """
 import argparse
+import io
 import json
 import os
 import re
@@ -15,6 +16,7 @@ import threading
 import time
 import traceback
 import webbrowser
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
@@ -464,8 +466,14 @@ def export(client: str, body: dict = Depends(signed)):
 def zip_file(client: str, batch: str):
     if not store.rows("SELECT 1 FROM docs WHERE client=? AND batch=? LIMIT 1", client, batch):
         raise pipeline.Refused("Export inconnu")
-    p = next((store.data / "exports" / client / batch).glob("*.zip"), None)
-    return FileResponse(p, filename=p.name) if p else Response(status_code=404)
+    folder = store.data / "exports" / client / batch
+    if p := next(folder.glob("*.zip"), None):
+        return FileResponse(p, filename=p.name)
+    out = io.BytesIO()  # no file for Winbooks' import menu: the text files for WBLinkInterface
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(folder.glob("*.*")):
+            z.write(f, f.name)
+    return Response(out.getvalue(), media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{client}_{batch}.zip"'})
 
 
 def place_exports():
