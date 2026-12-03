@@ -1,5 +1,7 @@
 # Compta Winbooks
 
+## [⬇ Download the Windows installer (.exe)](https://github.com/ayouubmzariiii/compta-winbooks/releases/latest/download/ComptaWinbooks-Installer.exe)
+
 Reads purchase and sales invoices, prepares the Belgian entries and VAT, and leaves one job to a person: the final check.
 Validated documents are exported as Winbooks Classic import files. Only free OpenRouter models are used.
 
