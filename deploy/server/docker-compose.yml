@@ -12,6 +12,7 @@ services:
       COMPTA_URL: https://${DOMAIN:?the address of the server, for example miwa.ink}
       COMPTA_ADMIN: ${COMPTA_ADMIN:-}
       COMPTA_PASSWORD: ${COMPTA_PASSWORD:-}
+      COMPTA_ORGS: ${COMPTA_ORGS:-1}  # 0: nobody can create another organization here
       FORWARDED_ALLOW_IPS: "*" # only nginx or caddy on this machine can reach it
     ports: ["127.0.0.1:8765:8765"]
     volumes: [data:/data]

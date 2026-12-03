@@ -17,12 +17,23 @@ def web(**headers):
     return TestClient(app.app, base_url=HOST, headers={"x-compta": "1", **headers})
 
 
+def website(monkeypatch, path):
+    """A server of its own, with its first organization as the current one for what a test reads directly."""
+    monkeypatch.setattr(app, "orgs", app.Orgs(path))
+    monkeypatch.setattr(app, "URL", HOST)
+    monkeypatch.setattr(auth, "_fails", {})
+    app.current.set(app.orgs.main)
+
+
+@pytest.fixture(autouse=True)
+def no_organization_left():
+    yield
+    app.current.set(None)
+
+
 @pytest.fixture
 def server(tmp_path, monkeypatch):
-    monkeypatch.setattr(app, "store", Store(tmp_path / "server"))
-    monkeypatch.setattr(app, "URL", HOST)
-    monkeypatch.setattr(app, "remote", {"at": None, "list": []})
-    monkeypatch.setattr(auth, "_fails", {})
+    website(monkeypatch, tmp_path / "server")
     c = web()
     assert c.post("/api/setup", json={**ADA, "code": "wrong"}).status_code == 409
     assert c.post("/api/setup", json={**ADA, "code": app.SETUP["code"]}).status_code == 200
@@ -55,8 +66,7 @@ def test_the_login_protects_everything(server):
 
 
 def test_first_account_from_the_server_settings(tmp_path, monkeypatch):
-    monkeypatch.setattr(app, "store", Store(tmp_path / "s"))
-    monkeypatch.setattr(app, "URL", HOST)
+    website(monkeypatch, tmp_path / "s")
     monkeypatch.setattr(app.threading.Thread, "start", lambda self: None)
     monkeypatch.setenv("COMPTA_ADMIN", "ada@example.com")
     monkeypatch.setenv("COMPTA_PASSWORD", "short")
@@ -138,10 +148,7 @@ def test_winbooks_on_another_computer(server, folder, tmp_path, monkeypatch):  #
 
 
 def test_the_program_signs_in_and_makes_its_own_code(tmp_path, monkeypatch):
-    monkeypatch.setattr(app, "store", Store(tmp_path / "server"))
-    monkeypatch.setattr(app, "URL", HOST)
-    monkeypatch.setattr(app, "remote", {"at": None, "list": []})
-    monkeypatch.setattr(auth, "_fails", {})
+    website(monkeypatch, tmp_path / "server")
 
     def sign_in(who, **k):
         return agent.sign_in(HOST, who["name"], who["password"], transport=web()._transport, **k)
@@ -207,55 +214,111 @@ def test_an_export_reaches_the_program_on_the_winbooks_computer(server, tmp_path
         assert server.post("/api/" + path, json={}).status_code == 409, path
 
 
-def test_the_winbooks_computer_decides_who_gets_in(server, monkeypatch):
-    monkeypatch.setattr(auth, "_asks", {})
-    monkeypatch.setattr(agent, "status", {})
+def make_org(name):
+    r = web().post("/api/orgs", json={"name": name})
+    assert r.status_code == 200, r.text
+    return web(authorization="Bearer " + r.json()["code"])
+
+
+def person(office, name, password, **k):
+    return office.post("/api/agent/people", json={"add": {"name": name, "password": password, **k}})
+
+
+def test_organizations_made_by_their_winbooks_computer(server, monkeypatch):
     monkeypatch.setattr(sync, "companies", lambda *_: [])
-    said = []
-    monkeypatch.setattr(agent, "told", said.append)
-    bob, eve = web(), web()
-    assert "pas connecté" in bob.post("/api/ask", json=BOB).json()["error"]  # nobody could allow it
-    office = web(authorization="Bearer " + server.post("/api/connector", json={}).json()["code"])
-    assert office.post("/api/agent", json={"companies": []}).status_code == 200
-    assert "mis à jour" in bob.post("/api/ask", json=BOB).json()["error"]  # an old program cannot show it
-    agent.once(office)
-    assert bob.post("/api/ask", json={**BOB, "password": "short"}).status_code == 409
+    a, b = make_org("Fiduciaire Été & Fils"), make_org("Fiduciaire Été & Fils")
+    state = a.post("/api/agent", json={"companies": [], "access": True}).json()
+    assert state["org"] == {"name": "Fiduciaire Été & Fils", "url": HOST + "/fiduciaire-ete-fils"} and state["people"] == []
+    assert b.post("/api/agent", json={"companies": []}).json()["org"]["url"] == HOST + "/fiduciaire-ete-fils-2"
 
-    mine = bob.post("/api/ask", json=BOB).json()
-    agent.once(office)
-    agent.once(office)
-    a = agent.status["asks"][0]
-    assert (a["name"], a["number"], a["known"]) == ("Bob", mine["number"], False) and len(said) == 1
-    assert bob.post("/api/ask/wait", json=mine).json() == {"state": "waiting"} and bob.get("/api/meta").status_code == 401
-    assert bob.post("/api/login", json=BOB).status_code == 409
-    for who in (bob, eve):  # nobody allows himself
-        assert who.post("/api/agent/people", json={"key": a["key"], "allow": True}).status_code == 401
-        assert who.post("/api/agent/ticket", json={}).status_code == 401
-    assert office.post("/api/agent/people", json={"key": a["key"], "allow": True}).status_code == 200
-    assert eve.post("/api/ask/wait", json={"secret": a["key"]}).json()["state"] == "gone"  # what the computer sees does not open anything
-    assert bob.post("/api/ask/wait", json=mine).json()["state"] == "allowed" and bob.get("/api/meta").status_code == 200
-    assert eve.post("/api/ask/wait", json=mine).json()["state"] == "gone"  # only once
-    assert bob.post("/api/users", json={}).status_code == 403  # not a person in charge
-    again = web()
-    assert again.post("/api/login", json=BOB).status_code == 200  # later: without the Winbooks computer
+    assert person(a, "Marie", "short").status_code == 409
+    assert person(a, "Marie", "marie at number one").status_code == 200
+    assert person(a, "Luc", "the boss of one", admin=True).status_code == 200
+    assert person(b, "Marie", "marie at number two").status_code == 200  # the same name elsewhere
+    assert "déjà" in person(a, "marie", "somebody else here").json()["error"]
 
-    no = eve.post("/api/ask", json={"name": "Eve", "password": "let me in please"}).json()
-    office.post("/api/agent/people", json={"key": auth.asked(app.store)[0]["key"], "allow": False})
-    assert eve.post("/api/ask/wait", json=no).json()["state"] == "refused" and eve.get("/api/meta").status_code == 401
-    eve.post("/api/ask", json={"name": "ada", "password": "let me in please"})  # the name of the person in charge
-    assert "responsable" in office.post("/api/agent/people", json={"key": auth.asked(app.store)[0]["key"], "allow": True}).json()["error"]
-    assert web().post("/api/login", json=ADA).status_code == 200
+    one, two = web(), web()  # the address of the site is enough: the login knows the organization
+    assert one.post("/api/login", json={"name": "marie", "password": "marie at number one"}).status_code == 200
+    assert two.post("/api/login", json={"name": "Marie", "password": "marie at number two"}).status_code == 200
+    s1, s2 = one.get("/api/session").json(), two.get("/api/session").json()
+    assert (s1["org"]["slug"], s2["org"]["slug"]) == ("fiduciaire-ete-fils", "fiduciaire-ete-fils-2") and not s1["user"]["admin"] and not s1["setup"]
+    assert one.get("/api/session?at=fiduciaire-ete-fils-2").json()["user"] is None  # at the address of another one
+    assert web().post("/api/login", json={"name": "Marie", "password": "marie at number one", "at": "fiduciaire-ete-fils-2"}).status_code == 409
+    assert web().get("/fiduciaire-ete-fils").status_code == 200 and web().get("/api/session?at=nobody").json()["unknown"]
 
-    assert office.post("/api/agent/people", json={"remove": "Ada"}).status_code == 409
-    assert office.post("/api/agent/people", json={"remove": "Bob"}).status_code == 200 and bob.get("/api/meta").status_code == 401
+    assert person(a, "Marie", "a new one for marie", again=True).status_code == 200  # forgotten password
+    assert one.get("/api/meta").status_code == 401 and two.get("/api/meta").status_code == 200
+    assert two.post("/api/password", json={"old": "wrong", "new": "chosen by herself"}).status_code == 409
+    assert two.post("/api/password", json={"old": "marie at number two", "new": "chosen by herself"}).status_code == 200 and two.get("/api/meta").status_code == 200
+    assert a.post("/api/agent/people", json={"remove": "Marie"}).status_code == 200
 
-    t = office.post("/api/agent/ticket", json={"name": "Ada"}).json()
+    t = a.post("/api/agent/ticket", json={}).json()
+    assert t["url"] == HOST + "/fiduciaire-ete-fils"
     pc = web()
-    assert pc.post("/api/enter", json=t).status_code == 200 and pc.get("/api/settings").status_code == 200
-    assert web().post("/api/enter", json=t).status_code == 409
-    t = office.post("/api/agent/ticket", json={}).json()
-    monkeypatch.setattr(auth.time, "time", lambda now=auth.time.time: now() + 61)
-    assert web().post("/api/enter", json=t).status_code == 409
+    assert pc.post("/api/enter", json={"ticket": b"main".decode() + t["ticket"][16:]}).status_code == 409  # not for another organization
+    assert pc.post("/api/enter", json=t).status_code == 200 and pc.get("/api/session").json()["user"]["name"] == "Luc"
+    assert web().post("/api/enter", json=t).status_code == 409  # once
+    assert b.post("/api/agent/ticket", json={}).json()["ticket"] is None  # nobody in charge: the login page
+    t = a.post("/api/agent/ticket", json={}).json()
+    with monkeypatch.context() as m:
+        m.setattr(auth.time, "time", lambda now=auth.time.time: now() + 61)
+        assert web().post("/api/enter", json=t).status_code == 409
+
+    a.post("/api/agent/org", json={"name": "Cabinet Dupont"})
+    again = app.Orgs(app.orgs.root)  # after a restart
+    assert again.by_slug("cabinet-dupont") and not again.by_slug("fiduciaire-ete-fils") and len(again.all) == 3
+    make_org("Third of the day")
+    assert "Trop" in web().post("/api/orgs", json={"name": "Fourth"}).json()["error"]
+    monkeypatch.setenv("COMPTA_ORGS", "0")
+    assert web().post("/api/orgs", json={"name": "Closed"}).status_code == 409
+
+
+def test_one_organization_never_sees_another(server, tmp_path, monkeypatch):
+    """Both have a company with the same id, and a document with the same number."""
+    people, offices = [], []
+    for n in ("one", "two"):
+        office = make_org("Office " + n)
+        person(office, "Boss", "the boss of " + n, admin=True)
+        o = app.orgs.by_slug("office-" + n)
+        (o.store.data / "clients").mkdir()
+        (o.store.data / "clients" / "dupont.json").write_text('{"id":"dupont","name":"Dupont %s","vat":"BE0123456749","accounts":{}}' % n, encoding="utf-8")
+        c = web()
+        assert c.post("/api/login", json={"name": "Boss", "password": "the boss of " + n}).status_code == 200
+        assert c.post("/api/upload/dupont", files=[("files", (n + ".xml", ubl([("Secret of " + n, "100.00", "21", "S", "")], day="2026-11-02")))]).json()["added"] == 1
+        people.append(c)
+        offices.append(office)
+    for n, other, c, office in zip(("one", "two"), ("two", "one"), people, offices):
+        assert [x["name"] for x in c.get("/api/meta").json()["clients"]] == ["Dupont " + n]
+        assert [d["file"] for d in c.get("/api/docs?client=dupont&status=queued").json()] == [n + ".xml"]
+        assert c.get("/api/docs/1").json()["file"] == n + ".xml" and c.get("/api/docs/2").status_code == 409
+        assert [u["name"] for u in c.get("/api/settings").json()["users"]] == ["Boss"]
+        assert c.post("/api/settings", json={"ai_key": "sk-or-" + "x" * 30}).status_code == 409  # the key of the server
+        assert c.post("/api/companies", json={"folder": str(tmp_path)}).status_code == 409  # nor its folders
+        assert c.post("/api/winbooks/dupont", json={"folder": str(tmp_path)}).status_code == 409
+        assert [x["name"] for x in office.post("/api/agent", json={"companies": [{"folder": "f " + n, "name": n, "vat": "BE" + n, "stamp": "1", "busy": False}]}).json()["companies"]][0] == "Dupont " + n
+        assert [x["name"] for x in c.get("/api/companies").json()] == [n]
+        assert c.get("/api/meta").json()["data"] != people[n == "one"].get("/api/meta").json()["data"]
+    assert server.get("/api/meta").json()["clients"] == []
+    # a session or a code of one, with the id of the other in front
+    ids = [app.orgs.by_slug("office-" + n).id for n in ("one", "two")]
+    token = people[0].cookies["compta"].partition(".")[2]
+    assert web(cookie=f"compta={ids[0]}.{token}").get("/api/meta").status_code == 200
+    for oid in (ids[1], "main", "", "../one"):
+        assert web(cookie=f"compta={oid}.{token}").get("/api/meta").status_code == 401
+    code = offices[0].headers["authorization"].partition(".")[2]
+    assert web(authorization=f"Bearer {ids[1]}.{code}").post("/api/agent", json={}).status_code == 401
+    # the background work and everything else without an organization stop instead of using the first one
+    app.current.set(None)
+    with pytest.raises(LookupError):
+        app.store.rows("SELECT 1")
+
+
+def test_a_code_from_before_the_organizations_still_works(server, monkeypatch):
+    monkeypatch.setattr(sync, "companies", lambda *_: [])
+    monkeypatch.setattr(agent, "status", {})
+    old = auth.new_code(app.orgs.main.store)
+    agent.once(web(authorization="Bearer " + old))
+    assert agent.status["org"] == {"name": "", "url": HOST} and agent.status["people"][0]["name"] == "Ada"
 
 
 def test_a_copy_of_a_company_is_not_chosen_by_the_program(monkeypatch):
@@ -271,7 +334,6 @@ def test_work_started_on_the_pc_goes_to_the_website(server, folder, tmp_path, mo
     monkeypatch.setattr(sync, "USUAL", tmp_path / "none")
     monkeypatch.setattr(sync, "EXPORT", tmp_path / "Export")
     monkeypatch.setattr(agent, "status", {})
-    monkeypatch.setattr(app, "copying", {})
     pc = Store(tmp_path / "pc")
     cid = sync.add_company(pc, sync.draft(folder))
     p = pc.data / "clients" / f"{cid}.json"

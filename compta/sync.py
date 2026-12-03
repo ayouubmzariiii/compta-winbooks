@@ -167,17 +167,17 @@ def refresh(store: Store, client_id: str, folder: str | None = None, quiet=False
     return True
 
 
-wanted: dict[str, float] = {}  # clients whose screen is waiting for the other computer
+wanted: dict[tuple, float] = {}  # clients whose screen is waiting for the other computer
 
 
 def wait(store: Store, client_id: str, seconds=25) -> bool:
     """Winbooks is on another computer: its connector looks every few seconds. Wait until it has looked after this moment."""
     start, before = time.time(), state(store, client_id)["at"]
-    wanted[client_id] = start
+    wanted[str(store.data), client_id] = start
     while time.time() - start < seconds:
         s = state(store, client_id)
         if (s["seen"] or 0) > start:
-            wanted.pop(client_id, None)
+            wanted.pop((str(store.data), client_id), None)
             if s["error"]:
                 raise Refused(s["error"])
             return s["at"] != before

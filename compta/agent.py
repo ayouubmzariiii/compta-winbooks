@@ -81,12 +81,7 @@ def once(c: httpx.Client, folders=(), store=None):
             post("/api/agent/draft", {"folder": folder, "error": str(e)})
     if store and todo.get("known"):
         move(c, store, todo["known"])
-    if "asks" in todo:
-        new = {a["key"] for a in todo["asks"]} - {a["key"] for a in status.get("asks") or []}
-        status.update({k: todo[k] for k in ("asks", "people", "companies")})
-        for a in todo["asks"]:
-            if a["key"] in new:
-                told(f"{a['name']} demande l'accès au site. Numéro {a['number']}.")
+    status.update({k: todo[k] for k in ("people", "companies", "org") if k in todo})
     where, fresh = sync.export_folder(folders), []
 
     def fetch(name):
@@ -104,6 +99,19 @@ def once(c: httpx.Client, folders=(), store=None):
 
 def client(cfg: dict) -> httpx.Client:
     return httpx.Client(base_url=cfg["url"], headers={"authorization": "Bearer " + cfg["code"], "x-compta": "1"}, timeout=60)
+
+
+def create(url: str, name: str) -> str:
+    """A new organization on the website. The answer is the code of this computer, its only owner."""
+    with httpx.Client(base_url=url, headers={"x-compta": "1"}, timeout=30) as c:
+        r = c.post("/api/orgs", json={"name": name})
+        try:
+            j = r.json()
+        except ValueError:
+            j = {}
+        if r.is_error or not j.get("code"):
+            raise Refused(str(j.get("error") or "Compta Winbooks ne répond pas à cette adresse."))
+        return j["code"]
 
 
 def sign_in(url: str, name: str, password: str, replace=False, transport=None) -> str:

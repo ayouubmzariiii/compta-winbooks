@@ -30,8 +30,9 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 
 from . import agent, auth, llm, pipeline, sync, update
 from .engine import C, PURCHASE
+from .orgs import SLUG, Current, Orgs, current
 from .read import MAX_BYTES, ReadError, pages, parse_ubl
-from .store import DATA, Store
+from .store import DATA
 
 args = argparse.ArgumentParser()
 args.add_argument("data", nargs="?", type=Path, default=DATA)
@@ -43,13 +44,28 @@ URL = agent.safe_url(args.url) if args.url else ""  # refuses plain http on the 
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"} | ({urlsplit(URL).netloc} if URL else set())
 MAX_FOLDER = 450_000_000
 COOKIE, SETUP = "compta", {"code": secrets.token_hex(4)}
-OPEN = {"/", "/logo.svg", "/api/session", "/api/login", "/api/setup", "/api/ask", "/api/ask/wait", "/api/enter"}
+OPEN = {"/", "/logo.svg", "/api/session", "/api/login", "/api/setup", "/api/enter", "/api/orgs"}
 # once linked, the work is done on the website only: two places giving numbers would end in double entries
 LOCKED = ("/api/docs/", "/api/upload/", "/api/export/", "/api/cancel/", "/api/companies", "/api/company/", "/api/winbooks/", "/api/refresh/", "/api/import")
 ADMIN = ("/api/settings", "/api/users", "/api/companies", "/api/company/", "/api/connector", "/api/winbooks/")
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-store = Store(args.data)
-llm.use(store.data)
+orgs = Orgs(args.data)
+llm.use(args.data)
+
+
+def org():
+    if o := current.get():
+        return o
+    if URL:
+        raise LookupError("no organization")  # a mistake in this program must never open the data of somebody else
+    return orgs.main
+
+
+store, remote, drafts, copying = (Current(lambda k=k: getattr(org(), k)) for k in ("store", "remote", "drafts", "copying"))
+
+
+def address(o) -> str:
+    return URL + ("/" + o.info["slug"] if o.info["slug"] else "")
 
 
 @app.middleware("http")
@@ -61,11 +77,17 @@ async def guard(request: Request, call_next):
     if request.method != "GET" and request.headers.get("x-compta") != "1":
         return JSONResponse({"error": "requête refusée"}, 403)
     if path == "/api/agent" or path.startswith("/api/agent/"):
-        if not URL or not auth.agent_ok(store, request.headers.get("authorization")):
+        code = (request.headers.get("authorization") or "").removeprefix("Bearer ")
+        oid, _, secret = code.rpartition(".")  # a code from before the organizations has no dot
+        current.set(o := orgs.all.get(oid or "main"))
+        if not URL or not o or not auth.agent_ok(o.store, "Bearer " + secret):
             return JSONResponse({"error": "code refusé"}, 401)
     elif URL:
-        user = request.state.user = auth.who(store, request.cookies.get(COOKIE))
-        if path not in OPEN:
+        oid, _, token = (request.cookies.get(COOKIE) or "").rpartition(".")
+        o = orgs.all.get(oid or "main")
+        user = request.state.user = auth.who(o.store, token) if o else None
+        current.set(o if user else orgs.main)  # without a session only the pages in OPEN, which show nothing of it
+        if path not in OPEN and not (request.method == "GET" and SLUG.fullmatch(path[1:])):
             if not user:
                 return JSONResponse({"error": "Connectez-vous."}, 401)
             if path.startswith(ADMIN) and not user["admin"]:
@@ -102,7 +124,7 @@ async def refused(_, e):
 
 @app.get("/")
 def index():
-    return FileResponse(Path(__file__).with_name("index.html"), media_type="text/html; charset=utf-8")
+    return FileResponse(Path(__file__).with_name("index.html"), media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-cache"})  # after an update, never the old page
 
 
 @app.get("/logo.svg")
@@ -113,29 +135,39 @@ def logo():
 # ---------------------------------------------------------------- login (server mode)
 
 @app.get("/api/session")
-def session(request: Request):
-    return {"server": bool(URL), "user": getattr(request.state, "user", None), "setup": bool(URL) and not auth.users(store)}
+def session(request: Request, at: str = ""):
+    """at: the organization in the address. A session of another one does not count there."""
+    if not URL:
+        return {"server": False, "user": None, "setup": False, "who": os.environ.get("USERNAME") or os.environ.get("USER") or ""}
+    user, o, asked = getattr(request.state, "user", None), org(), orgs.by_slug(at)
+    if user and asked and asked is not o:
+        user = None
+    shown = o if user else asked
+    return {"server": True, "user": user, "setup": len(orgs.all) == 1 and not auth.users(orgs.main.store), "org": shown and {"name": shown.info["name"], "slug": shown.info["slug"]}, "unknown": bool(at) and not asked}
 
 
-def opened(request: Request, name, password):
-    return signed_in(auth.login(store, name, password, request.client.host if request.client else ""))
+def opened(request: Request, name, password, at=""):
+    asked = orgs.by_slug(str(at or ""))
+    places = [asked] if asked else list(orgs.all.values())
+    i, who = auth.sign_in([o.store for o in places], name, password, request.client.host if request.client else "")
+    return signed_in(places[i], auth.session(places[i].store, who))
 
 
-def signed_in(token: str, **more):
-    r = JSONResponse(more)
-    r.set_cookie(COOKIE, token, max_age=auth.DAYS * 86400, httponly=True, samesite="strict", secure=URL.startswith("https:"))
+def signed_in(o, token: str):
+    r = JSONResponse({})
+    r.set_cookie(COOKIE, f"{o.id}.{token}", max_age=auth.DAYS * 86400, httponly=True, samesite="strict", secure=URL.startswith("https:"))
     return r
 
 
 @app.post("/api/login")
 def login(request: Request, body: dict = Depends(signed)):
-    return opened(request, body.get("name"), body.get("password"))
+    return opened(request, body.get("name"), body.get("password"), body.get("at"))
 
 
 @app.post("/api/setup")
 def setup(request: Request, body: dict = Depends(signed)):
     """The very first account, with the code shown in the window or the log of the server."""
-    if not URL or auth.users(store):
+    if not URL or len(orgs.all) > 1 or auth.users(orgs.main.store):
         raise pipeline.Refused("Déjà fait.")
     if not secrets.compare_digest(str(body.get("code") or "").strip().encode(), SETUP["code"].encode()):
         SETUP["wrong"] = SETUP.get("wrong", 0) + 1
@@ -152,33 +184,42 @@ def online():
         raise pipeline.Refused("Seulement sur le site.")
 
 
-@app.post("/api/ask")
-def ask(request: Request, body: dict = Depends(signed)):
-    """An employee asks for access; the Winbooks computer decides."""
-    online()
-    if not linked_pc():
-        raise pipeline.Refused("Le PC de Winbooks n'est pas connecté en ce moment : il doit être allumé pour autoriser votre accès.")
-    if not remote.get("access"):
-        raise pipeline.Refused("Le programme du PC de Winbooks doit d'abord être mis à jour pour autoriser des accès.")
-    return auth.ask(store, body.get("name"), body.get("password"), request.client.host if request.client else "")
-
-
-@app.post("/api/ask/wait")
-def ask_wait(body: dict = Depends(signed)):
-    online()
-    state, token = auth.answer(store, body.get("secret"))
-    return signed_in(token, state=state) if token else {"state": state}
-
-
 @app.post("/api/enter")
 def enter(body: dict = Depends(signed)):
     online()
-    return signed_in(auth.enter(store, body.get("ticket")))
+    t = str(body.get("ticket") or "")
+    if not (o := orgs.all.get(t.partition(".")[0])):
+        raise pipeline.Refused("Ce lien n'est plus valable.")
+    return signed_in(o, auth.enter(o.store, t))
+
+
+@app.post("/api/orgs")
+def new_org(request: Request, body: dict = Depends(signed)):
+    """Asked by the program on a Winbooks computer, which becomes the owner."""
+    online()
+    if os.environ.get("COMPTA_ORGS") == "0":
+        raise pipeline.Refused("Ce site n'accepte pas de nouvelle organisation.")
+    o = orgs.create(body.get("name"), request.client.host if request.client else "")
+    return {"code": f"{o.id}.{auth.new_code(o.store)}"}
+
+
+def org_state() -> dict:
+    return {"name": org().info["name"], "url": address(org())}
+
+
+@app.post("/api/password")
+def password(request: Request, body: dict = Depends(signed)):
+    """Everyone changes his own."""
+    online()
+    me = request.state.user["name"]
+    auth.sign_in([store], me, body.get("old"), request.client.host if request.client else "")
+    auth.add_user(store, me, body.get("new"))
+    return signed_in(org(), auth.session(store, me))
 
 
 @app.post("/api/logout")
 def logout(request: Request):
-    auth.logout(store, request.cookies.get(COOKIE))
+    auth.logout(store, (request.cookies.get(COOKIE) or "").rpartition(".")[2])
     r = JSONResponse({})
     r.delete_cookie(COOKIE)
     return r
@@ -186,8 +227,7 @@ def logout(request: Request):
 
 @app.post("/api/users")
 def users(body: dict = Depends(signed)):
-    if not URL:
-        raise pipeline.Refused("Les comptes servent seulement sur un serveur.")
+    online()
     if body.get("remove"):
         auth.remove_user(store, body["remove"])
     else:
@@ -206,6 +246,8 @@ def settings():
 
 @app.post("/api/settings")
 def set_key(body: dict = Depends(signed)):
+    if org() is not orgs.main:
+        raise pipeline.Refused("La lecture par IA est réglée par le serveur.")  # one key for all of them
     llm.set_key(str(body.get("ai_key") or "").strip())
     return settings()
 
@@ -213,14 +255,21 @@ def set_key(body: dict = Depends(signed)):
 @app.post("/api/connector")
 def connector(body: dict = Depends(signed)):
     if URL:  # this is the server: a code for the program on the Winbooks computer
-        return {"code": auth.new_code(store), "url": URL}
+        return {"code": f"{org().id}.{auth.new_code(store)}", "url": URL}
     p = store.data / "agent.json"
     if body.get("remove"):
         p.unlink(missing_ok=True)
         return settings()
+    if p.exists():
+        raise pipeline.Refused("Ce PC est déjà relié au site.")
     cfg = {"url": agent.safe_url(str(body.get("url") or "")), "code": str(body.get("code") or "").strip(), "folders": [str(body["folder"]).strip().strip('"')] if body.get("folder") else []}
+    if sync.zips(store, False)["put"]:
+        raise pipeline.Refused("Un export fait sur ce PC n'est pas encore dans Winbooks. Importez-le ou annulez-le d'abord : sinon le site donnerait les mêmes numéros.")
     try:
-        if not cfg["code"]:
+        if body.get("create"):
+            cfg["code"] = agent.create(cfg["url"], str(body["create"]))
+            p.write_text(json.dumps(cfg), encoding="utf-8")  # at once: this code exists nowhere else
+        elif not cfg["code"]:
             if not (body.get("name") and body.get("password")):
                 raise pipeline.Refused("Écrivez votre nom ou e-mail et votre mot de passe du site.")
             try:
@@ -228,18 +277,12 @@ def connector(body: dict = Depends(signed)):
             except agent.Linked as e:
                 return {"replace": str(e)}
         with agent.client(cfg) as c:
-            if sync.zips(store, False)["put"]:
-                raise pipeline.Refused("Un export fait sur ce PC n'est pas encore dans Winbooks. Importez-le ou annulez-le d'abord : sinon le site donnerait les mêmes numéros.")
             agent.once(c, cfg["folders"], store)
     except agent.httpx.HTTPError as e:
         raise pipeline.Refused(f"Serveur injoignable à cette adresse ({type(e).__name__}).")
-    p.write_text(json.dumps({**cfg, "name": str(body.get("name") or "")}), encoding="utf-8")
+    p.write_text(json.dumps(cfg), encoding="utf-8")
     agent.status.update(ok=time.time(), error=None)
     return settings()
-
-
-remote = {"at": None, "list": []}  # what the connector sees on the Winbooks computer, and "placed": the exports it put in Winbooks' folder
-copying: dict[str, dict] = {}  # companies of the linked computer that come to the site by themselves: folder -> {stamp, error}
 
 
 def linked_pc() -> bool:
@@ -262,7 +305,10 @@ def coming(found: list[dict], known: set) -> list[str]:
     return [f for f, s in copying.items() if not s["error"] and not s["twice"]][:1]
 
 
-drafts: dict[str, str | None] = {}  # folder asked from it -> None while waiting, then the client id or "!reason"
+def only_here():
+    """Folders of the computer that runs this program are not for organizations that only rent a place on it."""
+    if org() is not orgs.main:
+        raise pipeline.Refused("Cette société n'a pas été trouvée sur le PC relié.")
 
 
 @app.get("/api/companies")
@@ -275,6 +321,7 @@ def companies():
 def add_company(body: dict = Depends(signed)):
     folder = str(body.get("folder") or "").strip().strip('"').strip()
     if not body.get("remote"):
+        only_here()
         if not Path(folder).is_absolute():
             raise pipeline.Refused("Indiquer le chemin complet du dossier, par exemple C:\\winbooks\\Data\\Dupont.")
         try:
@@ -368,14 +415,14 @@ def agent_poll(body: dict = Depends(signed)):
         if not c or c["vat"] != sync.norm_vat(cl["vat"]):
             sync.failed(store, cl["id"], f"Le dossier {w['folder']} n'est plus sur l'ordinateur où se trouve Winbooks.")
         elif c["stamp"] != w["stamp"] or w["error"]:
-            if not c["busy"] or cl["id"] in sync.wanted:
+            if not c["busy"] or (str(store.data), cl["id"]) in sync.wanted:
                 read.append({"folder": w["folder"], "client": {k: cl.get(k) for k in ("id", "name", "vat", "journals", "accounts")}})
         else:
             with store.tx() as db:
                 db.execute("UPDATE winbooks SET seen=? WHERE client=?", (time.time(), cl["id"]))
     z, known = sync.zips(store, True), {sync.norm_vat(c["vat"]): c["id"] for c in clients.values()}
     return {"read": read, "draft": list(dict.fromkeys([f for f, v in drafts.items() if v is None] + (coming(list(found.values()), known.keys()) if remote["access"] else []))),  # an older program would leave the choices made there behind
-            "known": known, "asks": auth.asked(store), "people": auth.users(store), "companies": company_states(known), "put": list(z["put"]), "drop": z["drop"], "exports": sync.overview(store), "placed": remote.get("placed") or []}
+            "known": known, "asks": [], "org": org_state(), "people": auth.users(store), "companies": company_states(known), "put": list(z["put"]), "drop": z["drop"], "exports": sync.overview(store), "placed": remote.get("placed") or []}
 
 
 def company_states(known) -> list[dict]:
@@ -385,20 +432,29 @@ def company_states(known) -> list[dict]:
 
 @app.post("/api/agent/people")
 def agent_people(body: dict = Depends(signed)):
-    """Decided on the Winbooks computer. It never touches a person in charge."""
+    """The Winbooks computer owns the organization: it gives and takes access, also for a person in charge."""
     if body.get("remove"):
-        if any(u["admin"] and u["name"] == body["remove"] for u in auth.users(store)):
-            raise pipeline.Refused("Un responsable se retire sur le site, dans Réglages.")
-        auth.remove_user(store, str(body["remove"]))
+        auth.remove_user(store, str(body["remove"]), all_=True)
         store.log("PC de Winbooks", "accès retiré", None, name=str(body["remove"]))
     else:
-        auth.decide(store, body.get("key"), body.get("allow") is True, "PC de Winbooks")
-    return {"asks": auth.asked(store), "people": auth.users(store)}
+        a = body.get("add") if isinstance(body.get("add"), dict) else {}
+        name = " ".join(str(a.get("name") or "").split())
+        if not a.get("again") and any(u["name"].lower() == name.lower() for u in auth.users(store)):
+            raise pipeline.Refused("Cette personne a déjà un accès.")
+        auth.add_user(store, name, a.get("password"), admin=a.get("admin") is True)
+        store.log("PC de Winbooks", "nouveau mot de passe" if a.get("again") else "accès donné", None, name=name)
+    return {"people": auth.users(store)}
+
+
+@app.post("/api/agent/org")
+def agent_org(body: dict = Depends(signed)):
+    orgs.rename(org(), body.get("name"))
+    return {"org": org_state()}
 
 
 @app.post("/api/agent/ticket")
 def agent_ticket(body: dict = Depends(signed)):
-    return {"ticket": auth.ticket(store, body.get("name"))}
+    return {"ticket": auth.ticket(store, org().id), "url": address(org())}
 
 
 @app.post("/api/agent/file/{client}")
@@ -481,7 +537,7 @@ def meta():
     counts = store.rows("SELECT client,status,colour,count(*) n FROM docs GROUP BY 1,2,3")
     return {"clients": [{"id": c["id"], "name": c["name"], "vat": c["vat"], "data_class": c.get("data_class", "real"), "ai": bool(pipeline.readers_for(c))} for c in cl.values()],
             "counts": counts, "concepts": {k: {"label": v[0], "purchase": k in PURCHASE} for k, v in C.items()}, "situations": pipeline.SITUATIONS, "winbooks": {c: linked(c) for c in cl}, "stuck": stuck(), "data": str(store.data.resolve()), "ai_key": llm.has_key(),
-            "server": None if URL else (agent.config(store.data) or {}).get("url"), "update": None if URL else update.state["latest"],
+            "server": None if URL else (agent.config(store.data) or {}).get("url"), "update": None if URL else update.state["latest"], "version": update.VERSION,
             "pc": {"on": linked_pc(), "old": not remote.get("access"), "companies": company_states(())} if URL else None,
             "received": 0 if URL else sum(e["state"] == "waiting" for e in agent.status.get("exports") or [])}
 
@@ -522,6 +578,7 @@ def winbooks_link(client: str, body: dict = Depends(signed)):
     elif not Path(folder).is_absolute():
         raise pipeline.Refused("Indiquer le chemin complet du dossier, par exemple C:\\winbooks\\Data\\Dupont.")
     else:
+        only_here()
         sync.refresh(store, client, folder)
     return winbooks(client)
 
@@ -659,7 +716,7 @@ def received():
     here()
     cfg = agent.config(store.data)
     return {"url": cfg and cfg["url"], "ok": agent.status.get("ok"), "error": agent.status.get("error"), "folder": agent.status.get("folder"), "exports": agent.status.get("exports") or [], "can_open": hasattr(os, "startfile"),
-            **{k: agent.status.get(k) for k in ("asks", "people", "companies")}}
+            **{k: agent.status.get(k) for k in ("org", "people", "companies")}}
 
 
 def ask_site(path: str, body: dict) -> dict:
@@ -678,7 +735,13 @@ def ask_site(path: str, body: dict) -> dict:
 
 @app.post("/api/received/people")
 def received_people(body: dict = Depends(signed)):
-    agent.status.update(ask_site("/api/agent/people", {k: body.get(k) for k in ("key", "allow", "remove")}))
+    agent.status.update(ask_site("/api/agent/people", {k: body.get(k) for k in ("add", "remove")}))
+    return {}
+
+
+@app.post("/api/received/org")
+def received_org(body: dict = Depends(signed)):
+    agent.status.update(ask_site("/api/agent/org", {"name": body.get("name")}))
     return {}
 
 
@@ -686,8 +749,8 @@ def received_people(body: dict = Depends(signed)):
 def received_site():
     """The website, already signed in. The ticket is after the #: it is never sent in an address or written in a log."""
     here()
-    cfg = agent.config(store.data) or {}
-    webbrowser.open(f"{cfg.get('url')}/#entrer={ask_site('/api/agent/ticket', {'name': cfg.get('name')})['ticket']}")
+    r = ask_site("/api/agent/ticket", {})
+    webbrowser.open(r["url"] + (f"#entrer={r['ticket']}" if r["ticket"] else ""))
     return {}
 
 
@@ -760,7 +823,8 @@ def watch_inbox(sizes={}):
 
 
 def worker():
-    def run(i):
+    def run(job):
+        store, i = job  # the real one of its organization: these threads have no request
         try:
             pipeline.process(store, i)
         except Exception as e:  # an unexpected failure must reach the human, not stay in the queue for ever
@@ -772,18 +836,22 @@ def worker():
                 store.log("système", "erreur", i, error=repr(e)[:300])
     with ThreadPoolExecutor(3) as pool:
         while True:
-            try:
-                for c in store.clients().values():
-                    store.seed_partners(c)
-                watch_inbox()
-            except Exception:
-                traceback.print_exc()
-            todo = [r["id"] for r in store.rows("SELECT id FROM docs WHERE status='queued' ORDER BY id LIMIT 30")]
+            todo = []
+            for o in list(orgs.all.values()):
+                current.set(o)
+                try:
+                    for c in o.store.clients().values():
+                        o.store.seed_partners(c)
+                    watch_inbox()
+                    todo += [(o.store, r["id"]) for r in o.store.rows("SELECT id FROM docs WHERE status='queued' ORDER BY id LIMIT 6")]  # a few each: nobody waits behind a big pile
+                except Exception:
+                    traceback.print_exc()
             list(pool.map(run, todo))
             time.sleep(0.2 if todo else 2)
 
 
 def follow_winbooks():
+    current.set(orgs.main)  # a Winbooks on this computer
     while True:
         for r in store.rows("SELECT client FROM winbooks WHERE remote=0"):
             try:
@@ -798,16 +866,24 @@ def follow_winbooks():
 
 def server() -> uvicorn.Server:
     """Starts the background work and returns the web server, ready to run."""
-    pipeline.recover(store)
-    for f, a in ((worker, ()), (follow_winbooks, ()), *(() if URL else ((agent.run, (store,)),)), *(((update.watch, ()),) if not URL and update.possible() else ())):
+    current.set(orgs.main)
+    for o in orgs.all.values():
+        pipeline.recover(o.store)
+    for f, a in ((worker, ()), (follow_winbooks, ()), *(() if URL else ((agent.run, (orgs.main.store,)),)), *(((update.watch, ()),) if not URL and update.possible() else ())):
         threading.Thread(target=f, args=a, daemon=True).start()
     print(f"Ouvrir {URL or f'http://127.0.0.1:{PORT}'}   Dossiers : {store.data / 'clients'}", flush=True)
     if URL and not auth.users(store) and os.environ.get("COMPTA_ADMIN") and os.environ.get("COMPTA_PASSWORD"):
         auth.add_user(store, os.environ["COMPTA_ADMIN"], os.environ["COMPTA_PASSWORD"], admin=True, first=True)
-    if URL and not auth.users(store):
+    if URL and not auth.users(store) and len(orgs.all) == 1:
         print(f"Premier démarrage. Code pour créer le compte du responsable : {SETUP['code']}", flush=True)
     host = os.environ.get("COMPTA_BIND") or ("0.0.0.0" if URL else "127.0.0.1")
     return uvicorn.Server(uvicorn.Config(app, host=host, port=PORT, log_level="warning", server_header=False))
+
+
+@app.get("/{slug}")
+def org_page(slug: str):
+    """https://site/dupont : the same page, which asks whose address this is."""
+    return index() if URL and SLUG.fullmatch(slug) else Response(status_code=404)
 
 
 if __name__ == "__main__":

@@ -21,7 +21,7 @@ The full guide, in French, is in the program (button **Guide**).
 
 1. **On one computer**: the Windows program, next to Winbooks.
 2. **Website, by hand**: send the Winbooks folder from the browser, download the zip. Nothing to install.
-3. **Website + Windows program**: the program on the Winbooks computer keeps the website up to date and brings the exports back.
+3. **Website + Windows program**, for a team: the program on the Winbooks computer creates the organization, its address and an access for each person, keeps the website up to date and brings the exports back.
 
 The program and the website both ask which one at the start. On the website it can be changed per company.
 
@@ -33,7 +33,7 @@ The installer is not signed, so Windows may say that it protected your computer:
 
 Then everything is on screen: **Réglages** adds the company found in Winbooks, and takes the free OpenRouter key. Data is in `%LOCALAPPDATA%\Compta Winbooks`; removing the program leaves it there.
 
-When a newer release is on GitHub, the program shows **Mettre à jour** (or Réglages, Version): it downloads the installer, checks it against the SHA-256 that GitHub announces, closes, installs and opens again. Versions up to 1.0.3 do not have this button: install the next one by hand, once.
+When a newer release is on GitHub, the program shows **Mettre à jour** (or Réglages, *Ce programme*): it downloads the installer, checks it against the SHA-256 that GitHub announces, closes, installs and opens again. Versions up to 1.0.3 do not have this button: install the next one by hand, once.
 
 A new version: push a tag (`v1.0.1`). GitHub builds the installer, installs it on a clean Windows, reads a PDF and a scan with it, and publishes it.
 
@@ -65,11 +65,13 @@ Plain http is refused for an address on the internet: passwords would be readabl
 
 **Nothing to install on the Winbooks computer:** on the website, *Choisir le dossier Winbooks* sends the tables of one company (read, then deleted from the server), the export downloads its zip, and **Actualiser** sends the tables again after each import. The steps are in the website's guide.
 
-**Or automatically.** Install the Windows program on the computer that has Winbooks, then Réglages, *Travailler avec le site en ligne*, and sign in with the account of a person in charge of the website (or use a code made there). It calls the server every four seconds (no port to open in the office), sends what changed in Winbooks, and puts the exports in `C:\winbooks\Export`; **Exports du site** in the program lists them, shows which are imported, and can cancel the last one. If that computer is off, checking goes on but exporting waits, because the last numbers could be old.
+**Or automatically.** Install the Windows program on the computer that has Winbooks, choose *À plusieurs, sur le site* and give the organization a name. It gets its own address, such as `https://miwa.ink/fiduciaire-dupont`, and the companies of that computer are copied there, with the invoices not exported yet. The program calls the server every four seconds (no port to open in the office), sends what changed in Winbooks, and puts the exports in `C:\winbooks\Export`; its page **Exports** shows which are imported, and can cancel the last one. If that computer is off, checking goes on but exporting waits, because the last numbers could be old.
 
-**Who gets in.** Linking needs the account of a person in charge, once. From then on the Winbooks computer is trusted by the website: it copies its companies there by itself, with the invoices not exported yet, and it decides who has access. An employee presses *Demander l'accès* on the website, chooses a password and gets a number; the program on the Winbooks computer shows the same number, and *Autoriser* opens the employee's browser. *Ouvrir le site* in the program signs in the person in charge, with a ticket that works once, for one minute. So whoever can use that Windows session can open the website as the person in charge: lock it. With that computer off, people keep working on the website; exporting and giving access wait.
+**Who gets in.** In the program, page **Personnes**: a name and a password for each person, to hand over with the address. They sign in from any browser, also from the main address, and arrive in their organization. They can change their password there. The computer that created the organization is trusted by the website, so whoever can use that Windows session can give and remove access: lock it. To link another computer, or the same one again, use *J'ai déjà une organisation* with the account of a person in charge.
 
-What goes to the server: account numbers and names, supplier and customer cards with their bank accounts, last numbers, and number, date, total and comment of the invoices already booked. Not the bank journal, balances or ledger. Every person with access sees every company. Back up the `data` volume.
+**Several organizations on one server.** Each has its own folder and database (`data/orgs/<id>`), and sees only its own people, companies and invoices. Anyone with the program can create one on your server: at most 3 per day from one address, 200 in all. `COMPTA_ORGS=0` closes this. They all use the server's OpenRouter key, so they share its daily limit.
+
+What goes to the server: account numbers and names, supplier and customer cards with their bank accounts, last numbers, and number, date, total and comment of the invoices already booked. Not the bank journal, balances or ledger. Every person with access sees every company of their organization. Back up the `data` volume.
 
 ## Start from the source
 

@@ -92,8 +92,17 @@ ol{padding-left:22px;margin:8px 0}li{margin:6px 0}
 dialog h4{margin:22px 0 6px;font-size:15px}dialog pre{white-space:pre-wrap;font:12px/1.45 Consolas,monospace;background:var(--bg);padding:10px;border-radius:8px;max-height:300px;overflow:auto}
 dialog .f label,.copy label,.login label{color:var(--soft);font-size:13px}.copy label{flex:1}.copy:has(label){align-items:flex-end}.row{display:flex;gap:10px;align-items:center;padding:5px 0}.row>:first-child{flex:1}.tick{display:flex;gap:8px;align-items:center}.tick input{width:18px}
 body.wait>:not(dialog,#toast){display:none!important}
-body.linked :is(#steps,#note,nav,#panel,#wb,#sync,#vat,header>label){display:none!important}body.linked main{display:block;overflow:auto}body.linked #view{min-height:100%}
-.hub{max-width:760px;margin:0 auto;display:grid;gap:14px}.card{background:#fff;border-radius:12px;padding:18px 20px}.card h2{margin:0 0 8px;font-size:17px}.card p{margin:6px 0}.card .check{align-items:center}.code{font-size:44px;font-weight:700;letter-spacing:.15em;text-align:center;font-variant-numeric:tabular-nums}
+body:is(.linked,.start) :is(#steps,nav,#panel,#wb,#sync,#vat,header>label){display:none!important}body:is(.linked,.start) main{display:block;overflow:auto}body:is(.linked,.start) #view{min-height:100%;background:var(--bg)}body.linked :is(#cfg,#note){display:none!important}body.linked #view{padding:0;display:grid}
+#news:not([hidden])+#steps{padding-top:10px}#news{display:flex;gap:14px;align-items:center;padding:6px 18px;background:var(--tint)}#news[hidden]{display:none}#news button{padding:5px 12px}
+.badge{border-radius:99px;background:var(--tint);color:var(--brand);padding:4px 12px;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:320px}.badge.off{background:var(--redbg);color:var(--red)}
+.console{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:100%}.side{background:var(--card);border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:3px}
+.side button{border:0;background:none;text-align:left;padding:10px 12px;display:flex;justify-content:space-between;gap:8px}.side button:hover{background:var(--bg)}.side button[aria-current=true]{background:var(--brand);color:#fff;font-weight:600}.side small{opacity:.75}
+.hub{max-width:760px;width:100%;padding:28px;display:grid;gap:16px;align-content:start}.hub>div{display:grid;gap:16px}.hub>div>p{margin:0;color:var(--soft)}.hub>h2{margin:0;font-size:23px}.hub>p{margin:0;color:var(--soft)}
+.first{max-width:820px;margin:6vh auto 0}.first h2{font-size:26px;margin:0 0 6px}.first>p{color:var(--soft);margin:0 0 20px}.first .choice button{padding:24px;gap:10px}.first .choice b{font-size:18px}
+#dlg.wide{width:min(860px,96vw);padding:0}#dlg.wide>h3{padding:20px 24px 14px;margin:0;border-bottom:1px solid var(--line)}#dlg.wide>menu{padding:14px 24px;margin:0;border-top:1px solid var(--line)}
+.tabbed{display:grid;grid-template-columns:200px minmax(0,1fr);height:min(520px,66vh)}.tabbed .side{overflow:auto}.tabbed>div:last-child{padding:20px 24px;overflow:auto}.tabbed h4{margin:0 0 10px;font-size:17px}
+@media(max-width:700px){.console,.tabbed{display:block;height:auto}.side{flex-direction:row;overflow:auto;border:0;border-bottom:1px solid var(--line)}.side button{white-space:nowrap}}
+.card{background:#fff;border-radius:12px;padding:18px 20px}.card h2{margin:0 0 8px;font-size:17px}.card p{margin:6px 0}.card .check{align-items:center}.code{font-size:44px;font-weight:700;letter-spacing:.15em;text-align:center;font-variant-numeric:tabular-nums}
 #dlg.page{width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border-radius:0;background:var(--bg)}
 #dlg.page[open]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
 .brand{background:var(--brand);color:#fff;padding:48px clamp(28px,5vw,72px);display:flex;flex-direction:column;justify-content:center;gap:18px}
@@ -122,18 +131,18 @@ body.linked :is(#steps,#note,nav,#panel,#wb,#sync,#vat,header>label){display:non
 <body class="wait">
 <header>
   <h1><img src="/logo.svg" alt="" width="26" height="26">Compta Winbooks</h1>
+  <span id="mode" class="badge" hidden></span>
   <label>Société <select id="client"></select></label>
-  <label>Votre nom <input id="who" autocomplete="name" placeholder="À remplir"></label>
+  <input id="who" type="hidden">
   <span class="grow"></span>
   <button id="wb"></button>
   <button id="sync" hidden title="Relire Winbooks maintenant">Actualiser</button>
   <button id="vat">Grilles TVA</button>
-  <button id="got" hidden></button>
   <button id="cfg">Réglages</button>
   <button id="help">Guide</button>
-  <button id="upd" class="main" hidden></button>
   <button id="out" hidden></button>
 </header>
+<div id="news" hidden><span>Une nouvelle version du programme est disponible.</span><button id="upd" class="main">Mettre à jour</button></div>
 <div id="steps">
   <button id="add"><i>1</i><span><b>Ajouter des factures</b><small></small></span></button>
   <button id="review"><i>2</i><span><b>Contrôler</b><small></small></span></button>
@@ -159,7 +168,7 @@ body.linked :is(#steps,#note,nav,#panel,#wb,#sync,#vat,header>label){display:non
       <li><b>Exporter vers Winbooks.</b> Les factures validées reçoivent leur numéro définitif et sont mises dans un fichier zip. Vous l'importez dans Winbooks.</li>
     </ol>
     <h4>Avant de commencer</h4>
-    <p>Choisissez la société en haut à gauche et écrivez votre nom : il est noté dans l'historique de chaque facture.</p>
+    <p>Choisissez la société en haut à gauche. Votre nom est noté dans l'historique de chaque facture ; il se change dans Réglages.</p>
   </section>
   <section data-t="Contrôler une facture">
     <h3>Contrôler une facture</h3>
@@ -270,12 +279,11 @@ body.linked :is(#steps,#note,nav,#panel,#wb,#sync,#vat,header>label){display:non
     <p class="check orange">À faire avant l'export suivant. Sinon, deux pièces pourraient recevoir le même numéro.</p>
     <h3 style="margin-top:28px">Automatique</h3>
     <ol>
-      <li>Choisissez <b>Automatique</b>.</li>
-      <li>Sur le PC de Winbooks, installez Compta Winbooks, ouvrez-le et choisissez <b>Avec le site en ligne</b>. Connectez-vous avec votre compte du site.</li>
+      <li>Sur le PC de Winbooks, installez Compta Winbooks, ouvrez-le et choisissez <b>À plusieurs, sur le site</b>. Donnez un nom à votre organisation : elle reçoit sa propre adresse.</li>
       <li>Les sociétés de ce PC arrivent sur le site toutes seules. Ouvrez chacune dans <b>Réglages</b> et faites-la vérifier par le comptable.</li>
-      <li>Vos collègues ouvrent l'adresse du site et cliquent sur <b>Demander l'accès</b>. La demande s'affiche sur le PC de Winbooks : comparez le numéro, puis <b>Autoriser</b>. Ensuite, leur navigateur suffit.</li>
+      <li>Dans ce programme, page <b>Personnes</b>, créez un accès pour chaque collègue et donnez-lui l'adresse, son nom et son mot de passe. Il arrive directement dans votre organisation.</li>
       <li>Laissez le programme ouvert. Si le PC est éteint, vous pouvez contrôler des factures, mais l'export attend.</li>
-      <li>Chaque export arrive dans ce programme et se place dans le dossier Export de Winbooks. Le bouton <b>Exports du site</b> montre ce qui reste à importer, et permet d'annuler le dernier.</li>
+      <li>Chaque export arrive dans ce programme et se place dans le dossier Export de Winbooks. La page <b>Exports</b> montre ce qui reste à importer, et permet d'annuler le dernier.</li>
     </ol>
   </section>
   <section data-t="Questions fréquentes">
@@ -303,7 +311,7 @@ const TABS=[["review,error","À valider"],["approved","Validées"],["exported","
 const SIT={DOM:"Belge avec TVA",CO:"Cocontractant (autoliquidation)","CO/6":"Cocontractant, taux 6 %","CO/12":"Cocontractant, taux 12 %",EUG:"Biens, autre pays UE","EUG/6":"Biens, autre pays UE, taux 6 %","EUG/12":"Biens, autre pays UE, taux 12 %",EUS:"Services, autre pays UE",EUI:"Travaux immobiliers, fournisseur UE",HB:"Hors base TVA (escompte, consigne, débours)",NEU:"Services hors UE",EX:"Exonéré (art. 44...)",FR:"Franchise petite entreprise",FV:"TVA étrangère",T:"Vente avec TVA belge",EXP:"Exportation, hors UE","0":"Vente exonérée ou 0 %"};
 const KIND={invoice:"Facture",credit_note:"Note de crédit",other:"Autre document"};
 const GROUP={red:"Problème à résoudre",orange:"À vérifier",green:"Tout concorde"};
-let meta=null,tab=TABS[0][0],cur=null,docs=[],dirty=false;
+let boot,started=false,meta=null,tab=TABS[0][0],cur=null,docs=[],dirty=false;
 // every value goes through textContent or properties: nothing from a document is ever interpreted as HTML
 function h(tag,props={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(props)){if(k==="class")e.className=v;else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else if(k in e&&typeof v!=="string"||k==="value"||k==="textContent")e[k]=v;else e.setAttribute(k,v)}for(const k of kids.flat())if(k!=null&&k!==false)e.append(k);return e}
 const eur=v=>v==null||v===""?"":Number(v).toLocaleString("fr-BE",{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -311,7 +319,7 @@ const dmy=v=>v?v.slice(0,10).split("-").reverse().join("/"):"";
 const many=(n,one,more)=>`${n} ${n>1?more:one}`;
 function toast(m,bad){const t=$("#toast");t.textContent=m;t.className=bad?"bad":"";t.hidden=false;if(t.showPopover){if(t.matches(":popover-open"))t.hidePopover();t.showPopover()}clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,bad?9000:3500)}
 async function api(path,body){const o={headers:{"x-compta":"1"}};if(body!==undefined){o.method="POST";if(body instanceof FormData)o.body=body;else{o.headers["content-type"]="application/json";o.body=JSON.stringify({...body,who:$("#who").value})}}
-  const r=await fetch("/api/"+path,o).catch(()=>{throw Error("Le programme ne répond plus. Le relancer, puis recharger cette page.")});const j=await r.json().catch(()=>({error:"Réponse illisible"}));if(r.status===401&&!["login","setup","enter","ask","ask/wait"].includes(path)){S=await fetch("/api/session").then(x=>x.json());login()}if(!r.ok)throw Error(j.error||"Erreur "+r.status);return j}
+  const r=await fetch("/api/"+path,o).catch(()=>{throw Error("Le programme ne répond plus. Le relancer, puis recharger cette page.")});const j=await r.json().catch(()=>({error:"Réponse illisible"}));if(r.status===401&&!["login","setup","enter"].includes(path)){S=await fetch("/api/session?at="+at()).then(x=>x.json());login()}if(!r.ok)throw Error(j.error||"Erreur "+r.status);return j}
 const safe=f=>async(...a)=>{try{return await f(...a)}catch(e){toast(e.message,true)}};
 const client=()=>$("#client").value;
 const count=s=>meta.counts.filter(x=>x.client===client()&&s.includes(x.status)).reduce((a,x)=>a+x.n,0);
@@ -320,9 +328,9 @@ const drawn={};function changed(k,v){v=JSON.stringify(v);if(drawn[k]===v)return 
 const copyRow=t=>h("div",{class:"copy"},h("code",{},t),copyBtn(t));
 function copyBtn(t){return h("button",{onclick:safe(async e=>{await navigator.clipboard.writeText(t);e.target.textContent="Copié";setTimeout(()=>e.target.textContent="Copier",1500)})},"Copier")}
 const zipLink=(batch,text)=>h("a",{class:"btn",href:`/api/zip/${encodeURIComponent(client())}/${encodeURIComponent(batch)}`,download:""},text);
-function needName(){const w=$("#who");if(w.value.trim().length>1)return true;
-  if($("#dlg").open){const v=(prompt("Votre nom, pour l'historique :")||"").trim();if(v.length>1){w.value=localStorage.who=v;return true}toast("Votre nom est nécessaire pour enregistrer.",true);return false}  // the field is behind the open window
-  w.focus();toast("Écrivez d'abord votre nom, en haut de l'écran.",true);return false}
+function needName(){const w=$("#who");if(w.value.trim().length>1)return true;const v=(prompt("Votre nom, pour l'historique :")||"").trim();if(v.length>1){w.value=localStorage.who=v;return true}toast("Votre nom est nécessaire pour enregistrer.",true);return false}
+// what this screen is: alone on this computer, linked to the website, or the website itself
+function mode(){const m=$("#mode"),o=S.server?S.org&&S.org.name:meta.server?"Relié au site":client()?"Sur cet ordinateur":"";m.hidden=!o;m.textContent=o||""}
 
 async function loadMeta(){meta=await api("meta");const s=$("#client"),v=s.value||localStorage.client;
   if(changed("clients",meta.clients)){s.replaceChildren(...meta.clients.map(c=>h("option",{value:c.id},c.name)));if(meta.clients.some(c=>c.id===v))s.value=v}
@@ -331,32 +339,57 @@ async function loadMeta(){meta=await api("meta");const s=$("#client"),v=s.value|
   if(S.user&&S.user.short){n.hidden=false;n.textContent="Votre mot de passe est trop facile à deviner. Changez-le dans Réglages, Personnes : même nom, nouveau mot de passe."}
   if(meta.stuck.length){n.hidden=false;n.textContent="Fichiers non traités dans inbox (type refusé, vide ou trop volumineux) : "+meta.stuck.slice(0,5).join(", ")+(meta.stuck.length>5?"...":"")}
   for(const[id,text,on]of[["#add",q?`Lecture en cours : ${q}`:"XML Peppol, PDF, scan ou photo",!todo&&!ok],["#review",todo?many(todo,"facture à valider","factures à valider"):"Rien à valider",!!todo],["#export",ok?many(ok,"facture prête","factures prêtes"):"Aucune facture prête",!!ok]]){$(id+" small").textContent=text;$(id).className=on?"todo":""}
-  $("#upd").hidden=!meta.update;$("#upd").textContent="Mettre à jour";$("#got").hidden=!meta.server;$("#got").textContent="Exports du site"+(meta.received?` (${meta.received})`:"");
+  $("#news").hidden=!meta.update;
   const w=c&&meta.winbooks[c.id],W=$("#wb");W.textContent=!w||!w.folder?"Relier à Winbooks":w.error?"Winbooks : à vérifier":w.by_hand?"Winbooks lu le "+new Date(w.at).toLocaleDateString("fr-BE",{day:"numeric",month:"numeric"}):"Winbooks à jour";W.className=!w||!w.folder?"":w.error?"bad":"ok";
   $("#sync").hidden=!w||!w.folder;if(!$("#sync").busy)$("#sync").disabled=!c;if(w&&w.at)W.title="Dernière lecture : "+new Date(w.at).toLocaleString("fr-BE");
   for(const b of["#add","#review","#export","#vat","#wb"])$(b).disabled=!c;
   if(changed("tabs",[tab,s.value,meta.counts]))$("#tabs").replaceChildren(...TABS.map(([k,l])=>h("button",{role:"tab","aria-selected":String(k===tab),onclick:safe(()=>go(k))},l,h("br"),String(count(k)))))}
 async function go(k){if(!leave())return;tab=k;await refresh(true)}
-async function refresh(first){await loadMeta();if(document.body.classList.contains("linked")&&!meta.server)first=true;document.body.classList.toggle("linked",!!meta.server);if(meta.server)return hub();if(!client())return welcome();$("#panel").hidden=false;docs=await api(`docs?client=${encodeURIComponent(client())}&status=${tab}`);
+async function refresh(first){await loadMeta();if(document.body.classList.contains("linked")&&!meta.server)first=true;document.body.classList.toggle("linked",!!meta.server);if(!S.server&&(boot??=meta.version)!==meta.version&&!dirty)return location.reload();mode();document.body.classList.toggle("start",!meta.server&&!client());if(meta.server){started=false;return hub()}if(!client()){started=false;return welcome()}if(!started){started=first=true}$("#panel").hidden=false;docs=await api(`docs?client=${encodeURIComponent(client())}&status=${tab}`);
   if(changed("list",[docs,tab])){let last;$("#list").replaceChildren(...(docs.length?docs.flatMap(d=>{const g=d.status==="error"?"red":d.colour||"red",head=tab===TABS[0][0]&&g!==last&&h("h2",{},GROUP[g]);last=g;return[head,h("button",{class:"item","aria-current":String(cur&&cur.id===d.id),onclick:safe(()=>open(d.id))},
     h("span",{class:"pill "+g,title:"Score sur 100"},String(d.score??"?")),h("b",{},(d.direction==="sale"?d.customer:d.supplier)||d.file),h("span",{class:"num"},eur(d.total)),
     h("small",{},d.status==="error"?"Fichier illisible":d.arrived?{oui:"Dans Winbooks",non:"Pas encore dans Winbooks",pris:"Numéro déjà pris dans Winbooks"}[d.arrived]:`${d.direction==="sale"?"Vente":"Achat"} ${d.number||"sans numéro"}`),h("small",{class:"num"},dmy(d.docdate)))].filter(Boolean)})
     :[h("p",{class:"empty"},"Aucune facture ici.")]))}
   if(first)docs.length?await open(docs[0].id):blank()}
-function welcome(){$("#panel").hidden=true;$("#view").replaceChildren(h("div",{class:"empty"},...(S.server&&meta.pc.on?[h("h2",{},"Le PC de Winbooks est relié"),h("p",{class:meta.pc.old?"check orange":""},meta.pc.old?"Mettez d'abord à jour le programme sur ce PC : bouton « Mettre à jour », ou Réglages, Version. Ses sociétés arriveront ensuite ici toutes seules.":"Ses sociétés arrivent ici toutes seules."),...companyRows(meta.pc.companies),!meta.pc.old&&!meta.pc.companies.length&&h("p",{},"Aucune société trouvée sur ce PC. Vérifiez dans le programme le dossier des sociétés."),S.admin&&meta.pc.companies.some(c=>c.state==="twice")&&h("button",{class:"main",onclick:safe(()=>auto())},"Choisir le bon dossier")].filter(Boolean)
-  :S.admin?S.server?[h("h2",{},"Comment relier Winbooks au site ?"),ways(),h("button",{onclick:()=>guide(6)},"Voir le guide")]
-  :[h("h2",{},"Comment voulez-vous travailler ?"),choice(["Sur cet ordinateur","Tout se fait ici, avec le Winbooks de ce PC. Rien ne passe par un site.","Le plus simple pour une personne",()=>$("#cfg").click()],
-    ["Avec le site en ligne","Vous travaillez dans le navigateur. Ce programme tient le site à jour et y prend les exports.","Pour plusieurs personnes ou à distance",()=>online()]),h("button",{onclick:()=>guide(5)},"Voir le guide")]:[h("h2",{},"Aucune société"),h("p",{},"Le responsable doit d'abord ajouter une société dans Réglages.")])))}
-const CO={ready:["green","Prête sur le site"],check:["orange","Sur le site. À vérifier par le comptable, dans Réglages du site"],copying:["orange","Copie vers le site en cours"],twice:["red","Trouvée dans deux dossiers. Choisissez le bon sur le site : Réglages, Lien automatique"],error:["red",""]};
+function welcome(){const v=$("#view"),pc=S.server&&meta.pc.on;if(!changed("welcome",[S,meta.pc])&&v.querySelector(".first"))return;
+  const box=(t,p,...k)=>v.replaceChildren(h("div",{class:"first"},h("h2",{},t),h("p",{},p),...k.filter(Boolean)));
+  if(pc)return box("Vos sociétés arrivent",meta.pc.old?"Mettez d'abord à jour le programme sur le PC de Winbooks. Ses sociétés arriveront ensuite ici toutes seules.":"Le PC de Winbooks est relié. Cette page se met à jour toute seule.",...companyRows(meta.pc.companies),S.admin&&meta.pc.companies.some(c=>c.state==="twice")&&h("button",{class:"main",onclick:safe(()=>auto())},"Choisir le bon dossier"));
+  if(S.server&&!S.admin)return box("Aucune société pour l'instant","Le responsable doit d'abord ouvrir Compta Winbooks sur le PC de Winbooks.");
+  if(S.server)return box("Comment relier Winbooks au site ?","Vous pourrez changer plus tard.",ways(),h("button",{onclick:()=>guide(6)},"Voir le guide"));
+  box("Comment voulez-vous travailler ?","Vous pourrez changer plus tard, dans Réglages.",choice(["Seul, sur ce PC","Tout se fait dans ce programme, avec le Winbooks de ce PC. Rien ne passe par internet.","Pour une personne",safe(()=>settings("Sociétés"))],
+    ["À plusieurs, sur le site","Votre organisation a sa propre adresse. Vous créez un accès pour chaque collègue, qui travaille dans son navigateur. Ce PC fait le lien avec Winbooks.","Pour une équipe ou à distance",()=>online()]),h("button",{onclick:()=>guide(5)},"Voir le guide"))}
+const CO={ready:["green","Prête sur le site"],check:["orange","Sur le site. À vérifier par le comptable : sur le site, Réglages, Sociétés"],copying:["orange","Copie vers le site en cours"],twice:["red","Trouvée dans deux dossiers. Choisissez le bon sur le site : Réglages, Winbooks"],error:["red",""]};
 const companyRows=l=>l.map(c=>h("div",{class:"check "+CO[c.state][0]},h("span",{},h("b",{},c.name||c.folder),h("br"),c.error||CO[c.state][1],c.state==="twice"&&h("small",{},c.folder))));
-// this program, linked to the website: what the Winbooks computer decides and keeps up to date
-async function hub(){const r=await api("received"),v=$("#view");if(!changed("hub",[r.url,r.error,r.ok>0,r.asks,r.people,r.companies])&&v.querySelector(".hub"))return;
-  const card=(t,...k)=>h("section",{class:"card"},h("h2",{},t),...k),act=(b,done)=>safe(async e=>{e.target.disabled=true;try{await api("received/people",b);toast(done);await hub()}finally{e.target.disabled=false}});
-  v.replaceChildren(h("div",{class:"hub"},card("Ce PC est relié au site",r.error?h("p",{class:"check red"},r.error):h("p",{class:"check "+(r.ok?"green":"orange")},r.ok?"Connecté. Laissez ce programme ouvert, il reste près de l'horloge.":"Connexion en cours..."),h("p",{},"Tout le travail se fait sur le site :"),copyRow(r.url||""),h("button",{class:"main",onclick:safe(()=>api("received/site",{}))},"Ouvrir le site")),
-    card("Demandes d'accès",...(r.asks||[]).map(a=>h("div",{class:"check orange"},h("span",{style:"flex:1"},h("b",{},`${a.name}, numéro ${a.number}`),h("br"),a.known?"Cette personne a déjà un accès et demande un nouveau mot de passe.":"Nouvelle personne."),h("button",{class:"main",onclick:act({key:a.key,allow:true},"Accès autorisé")},"Autoriser"),h("button",{onclick:act({key:a.key,allow:false},"Demande refusée")},"Refuser"))),
-      h("p",{},(r.asks||[]).length?"Autorisez seulement si la personne vous donne elle-même ce numéro.":"Aucune demande. Vos collègues ouvrent l'adresse ci-dessus dans leur navigateur et cliquent sur « Demander l'accès ». Leur demande s'affiche ici.")),
-    card("Personnes qui ont accès",...(r.people||[]).map(u=>row(u.name+(u.admin?" (responsable)":""),!u.admin&&h("button",{class:"danger",onclick:e=>confirm(`Retirer l'accès de ${u.name} ?`)&&act({remove:u.name},"Accès retiré")(e)},"Retirer")))),
-    card("Sociétés",...(r.companies||[]).length?companyRows(r.companies):[h("p",{},r.ok?"Aucune société Winbooks trouvée sur ce PC.":"...")])))}
+// this program, linked to the website: the office of the organization. One page per subject, the parts that change are redrawn alone
+let page="Accueil",live=[];
+const card=(t,...k)=>h("section",{class:"card"},t&&h("h2",{},t),...k.filter(Boolean));
+const part2=draw=>{const e=h("div",{});live.push(r=>{const n=JSON.stringify(r);if(e.was!==n){e.was=n;e.replaceChildren(...draw(r).filter(Boolean))}});return e};
+const people=(b,done)=>safe(async()=>{await api("received/people",b);toast(done);await hub()});
+const newPass=()=>{const a="abcdefghjkmnpqrstuvwxyz23456789",r=crypto.getRandomValues(new Uint32Array(12));return[...r].map((x,i)=>(i&&i%4===0?"-":"")+a[x%a.length]).join("")};
+function given(url,name,pass,title){const t=`Adresse : ${url}\nNom : ${name}\nMot de passe : ${pass}`;dialog(title,[h("p",{},"Donnez ceci à la personne. Le mot de passe ne sera plus affiché ; elle peut le changer sur le site."),h("pre",{style:"font-size:15px"},t),copyBtn(t)])}
+const PAGES={
+ "Accueil":()=>[h("h2",{},"Accueil"),part2(r=>[card("",h("p",{class:"check "+(r.error?"red":r.ok?"green":"orange")},r.error||(r.ok?"Ce PC est connecté au site.":"Connexion au site en cours...")),
+     h("p",{},"L'adresse de votre organisation :"),copyRow(r.org?r.org.url:r.url||""),h("p",{},h("button",{class:"main",onclick:safe(()=>api("received/site",{}))},"Ouvrir le site"))),
+   r.org&&!r.org.name&&card("Donnez un nom à votre organisation",h("p",{},"Elle aura alors sa propre adresse."),h("button",{class:"main",onclick:()=>show("Réglages")},"Choisir le nom")),
+   card("Pour commencer",...[[(r.companies||[]).some(c=>["ready","check"].includes(c.state)),"Les sociétés de Winbooks sont sur le site","Sociétés"],[(r.people||[]).length>0,"Chaque personne a un accès","Personnes"],[(r.companies||[]).some(c=>c.state==="ready"),"Le comptable a vérifié au moins une société","Sociétés"]].map(([ok,t,p])=>row((ok?"✓  ":"○  ")+t,h("button",{onclick:()=>show(p)},ok?"Voir":"Faire")))),
+   h("p",{},"Laissez ce programme ouvert, il reste près de l'horloge. S'il est fermé, vos collègues peuvent continuer à contrôler des factures, mais l'export attend.")])],
+ "Personnes":()=>{const[ln,n]=field("Nom ou e-mail",{autocomplete:"off",required:true}),[lp,p]=field("Mot de passe (10 caractères au moins)",{autocomplete:"off",required:true,minLength:10,value:newPass()}),a=h("input",{type:"checkbox"});
+   live.push(r=>{if(r.people&&!r.people.length&&!a.seen){a.seen=a.checked=true}});
+   return[h("h2",{},"Personnes"),h("p",{},"Chaque personne se connecte sur le site avec son nom et son mot de passe, et arrive directement dans votre organisation."),
+    card("Ajouter une personne",h("form",{onsubmit:safe(async e=>{e.preventDefault();const name=n.value.trim(),pass=p.value,b=e.submitter;b.disabled=true;try{await api("received/people",{add:{name,password:pass,admin:a.checked}})}finally{b.disabled=false}n.value="";p.value=newPass();a.checked=false;const r=await api("received");await hub();given(r.org?r.org.url:r.url,name,pass,"Accès créé")})},
+      h("div",{class:"f"},ln,lp),h("div",{class:"row"},h("label",{class:"tick"},a,"Responsable : peut changer les réglages"),h("button",{class:"main"},"Créer l'accès")))),
+    part2(r=>[card("Ont accès",...(r.people||[]).map(u=>row(u.name+(u.admin?" (responsable)":""),h("button",{onclick:safe(async()=>{if(!confirm(`Donner un nouveau mot de passe à ${u.name} ? L'ancien ne marchera plus.`))return;const pass=newPass();await api("received/people",{add:{name:u.name,password:pass,again:true}});given(r.org?r.org.url:r.url,u.name,pass,"Nouveau mot de passe")})},"Nouveau mot de passe"),h("button",{class:"danger",onclick:()=>confirm(`Retirer l'accès de ${u.name} ?`)&&people({remove:u.name},"Accès retiré")()},"Retirer"))),!(r.people||[]).length&&h("p",{},r.people?"Personne pour l'instant. Commencez par vous-même.":"Connexion au site en cours..."))])]},
+ "Sociétés":()=>[h("h2",{},"Sociétés"),h("p",{},"Les sociétés trouvées dans le Winbooks de ce PC sont copiées sur le site et tenues à jour."),part2(r=>[card("",...(r.companies||[]).length?companyRows(r.companies):[h("p",{},r.ok?"Aucune société Winbooks trouvée sur ce PC.":"Connexion au site en cours...")])])],
+ "Exports":()=>[h("h2",{},"Exports"),h("p",{},"Les exports faits sur le site arrivent ici et se placent dans le dossier de Winbooks."),part2(r=>[card("",...exportRows(r))])],
+ "Réglages":()=>{const[ln,n]=field("Nom de l'organisation",{autocomplete:"organization"}),ver=h("div",{});safe(async()=>ver.replaceChildren(versionRow(await api("update"))))();
+   live.push(r=>{if(r.org&&!n.seen){n.seen=true;n.value=r.org.name}});
+   return[h("h2",{},"Réglages"),card("Organisation",h("div",{class:"copy"},ln,h("button",{onclick:safe(async()=>{await api("received/org",{name:n.value});toast("Nom enregistré");await hub()})},"Enregistrer")),h("p",{},h("small",{},"Le nom donne l'adresse du site. Si vous le changez, l'ancienne adresse ne marche plus : prévenez vos collègues."))),card("Version du programme",ver),
+    card("Ne plus travailler avec le site",h("p",{},"Ce PC n'enverra plus rien. L'organisation et ses données restent sur le site. Pour relier ce PC à nouveau, il faudra le nom et le mot de passe d'un responsable."),h("button",{class:"danger",onclick:safe(async()=>{const r=await api("received");if(!(r.people||[]).some(u=>u.admin))throw Error("Créez d'abord l'accès d'un responsable, dans Personnes : sans lui, vous ne pourriez plus retrouver l'organisation.");if(!confirm("Séparer ce PC du site ?"))return;await api("connector",{remove:true});page="Accueil";await refresh(true)})},"Séparer ce PC du site"))]}};
+function show(p){page=p;$("#view").replaceChildren();hub().catch(e=>toast(e.message,true))}
+async function hub(){const r=await api("received"),v=$("#view");if(!v.querySelector(".console")){live=[];v.scrollTop=0;
+    v.replaceChildren(h("div",{class:"console"},h("div",{class:"side"},...Object.keys(PAGES).map(p=>h("button",{"data-p":p,"aria-current":String(p===page),onclick:()=>show(p)},p,h("small",{})))),h("div",{class:"hub"},...PAGES[page]())))}
+  for(const[p,n]of[["Personnes",(r.people||[]).length],["Sociétés",(r.companies||[]).length],["Exports",r.exports.filter(e=>e.state!=="imported").length]])v.querySelector(`[data-p="${p}"] small`).textContent=n||"";
+  const m=$("#mode");m.hidden=false;m.textContent=r.error?"Hors ligne":r.org&&r.org.name||"Relié au site";m.className="badge"+(r.error?" off":"");live.forEach(f=>f(r))}
 function blank(){cur=null;$("#panel").replaceChildren(h("p",{class:"empty"},"Choisissez une facture dans la liste."));
   const first=tab===TABS[0][0],ready=count("approved");$("#view").replaceChildren(!first?"":ready?h("div",{class:"empty"},h("h2",{},"Tout est contrôlé"),h("p",{},many(ready,"facture est prête","factures sont prêtes")+" pour Winbooks."),h("button",{class:"main",onclick:()=>$("#export").click()},"Exporter vers Winbooks"))
     :h("div",{class:"empty"},h("h2",{},"Ajoutez vos factures"),h("p",{},"Glissez les fichiers dans cette fenêtre, ou choisissez-les. XML Peppol, PDF, scans et photos."),h("button",{class:"main",onclick:()=>$("#files").click()},"Choisir des fichiers"),h("button",{onclick:()=>guide(0)},"Voir le guide")))}
@@ -425,7 +458,7 @@ function draw(){drawView();const p=$("#panel"),r=cur.result,f=cur.fields,ro=cur.
   p.replaceChildren(body,foot)}
 async function save(b){await api(`docs/${cur.id}/edit`,b);dirty=false;const y=$("#panel").scrollTop;cur=await api("docs/"+cur.id);draw();$("#panel").scrollTop=y;await refresh()}
 async function next(){const i=docs.findIndex(d=>d.id===cur.id);dirty=false;await refresh();docs.length?await open(docs[Math.min(Math.max(i,0),docs.length-1)].id):blank()}
-function dialog(title,content,ok,fn){const d=$("#dlg");if(d.dataset.login)return;d.close();d.replaceChildren(h("h3",{},title),...content.filter(Boolean),h("menu",{},h("button",{class:ok?"":"main",onclick:()=>d.close()},ok?"Annuler":"Fermer"),ok&&h("button",{class:"main",onclick:safe(async()=>{await fn();d.close()})},ok)));d.showModal()}
+function dialog(title,content,ok,fn){const d=$("#dlg");if(d.dataset.login)return;d.close();d.className="";d.replaceChildren(h("h3",{},title),...content.filter(Boolean),h("menu",{},h("button",{class:ok?"":"main",onclick:()=>d.close()},ok?"Annuler":"Fermer"),ok&&h("button",{class:"main",onclick:safe(async()=>{await fn();d.close()})},ok)));d.showModal()}
 function askReject(){const i=h("input",{"aria-label":"Motif",placeholder:"Motif, par exemple : doublon du n° 24"});dialog("Rejeter cette facture ?",[h("p",{},"Elle ne sera pas comptabilisée. Vous pourrez la rouvrir."),i],"Rejeter",async()=>{await api(`docs/${cur.id}/reject`,{reason:i.value});toast("Facture rejetée");await next()});i.focus()}
 async function upload(files){if(!files.length||!client())return;const fd=new FormData();for(const f of files)fd.append("files",f);const r=await api("upload/"+client(),fd);toast([many(r.added,"facture ajoutée","factures ajoutées")+(r.already?`, ${many(r.already,"déjà présente","déjà présentes")}`:""),...r.refused].join(". "),r.refused.length>0);if(r.added&&tab!==TABS[0][0])await go(TABS[0][0]);else await refresh()}
 
@@ -437,22 +470,15 @@ function login(){const d=$("#dlg");if(d.dataset.login)return;d.dataset.login="1"
     err=h("p",{class:"check red",role:"alert",hidden:true}),b=h("button",{class:"main"},S.setup?"Créer le compte":"Se connecter");
   d.className="page";d.replaceChildren(h("div",{class:"brand"},h("img",{src:"/logo.svg",alt:"",width:"64",height:"64"}),h("h1",{},"Compta Winbooks"),h("p",{},"Vos factures lues, vérifiées et prêtes pour Winbooks."),
       h("ul",{},["Ajoutez vos factures","Contrôlez et validez","Importez dans Winbooks"].map((t,i)=>h("li",{},h("i",{},String(i+1)),t)))),
-    h("form",{class:"login",onsubmit:async e=>{e.preventDefault();err.hidden=true;b.disabled=true;try{await api(S.setup?"setup":"login",{name:n.value,password:p.value,code:c.value});delete d.dataset.login;d.className="";d.close();await start()}catch(x){err.textContent=x.message;err.hidden=false;p.select()}finally{b.disabled=false}}},
-      h("h2",{},S.setup?"Créer le premier compte":"Se connecter"),h("p",{},S.setup?"Cette personne pourra donner accès aux autres. Mot de passe : 10 caractères au moins.":"Entrez vos identifiants pour ouvrir vos dossiers."),S.setup&&lc,ln,lp,err,b,!S.setup&&h("button",{type:"button",onclick:()=>askAccess(d)},"Demander l'accès")));d.showModal();(S.setup?c:n).focus()}
-// an employee asks here; the Winbooks computer shows the same number and decides
-function askAccess(d){const[ln,n]=field("Votre nom",{autocomplete:"username",required:true}),[lp,p]=field("Choisissez un mot de passe (10 caractères au moins)",{type:"password",autocomplete:"new-password",required:true,minLength:10}),err=h("p",{class:"check red",role:"alert",hidden:true}),b=h("button",{class:"main"},"Envoyer la demande"),old=d.querySelector(".login");
-  const back=()=>{delete d.dataset.login;login()},fail=m=>{err.textContent=m;err.hidden=false;b.disabled=false};
-  const f=h("form",{class:"login",onsubmit:async e=>{e.preventDefault();err.hidden=true;b.disabled=true;let r;try{r=await api("ask",{name:n.value,password:p.value})}catch(x){return fail(x.message)}
-    const w=h("div",{class:"login"},h("h2",{},"En attente d'autorisation"),h("p",{},"Donnez ce numéro à la personne qui est devant le PC de Winbooks :"),h("div",{class:"code"},r.number),h("p",{},"Dès qu'elle clique sur « Autoriser », cette page s'ouvre toute seule."),h("button",{onclick:back},"Annuler"));f.replaceWith(w);
-    const t=setInterval(async()=>{if(!w.isConnected)return clearInterval(t);let a;try{a=await api("ask/wait",{secret:r.secret})}catch{return}if(a.state==="waiting"||!w.isConnected)return;clearInterval(t);
-      if(a.state==="allowed"){delete d.dataset.login;d.className="";d.close();return safe(start)()}w.replaceWith(f);fail(a.state==="refused"?"La demande a été refusée.":"La demande a expiré. Envoyez-en une nouvelle.")},2000)}},
-    h("h2",{},"Demander l'accès"),h("p",{},"Votre demande s'affiche sur le PC où se trouve Winbooks. Une fois autorisé, vous travaillez depuis votre navigateur, sans rien installer. Mot de passe oublié ? Refaites une demande avec le même nom."),ln,lp,err,b,h("button",{type:"button",onclick:back},"Retour"));old.replaceWith(f);n.focus()}
+    h("form",{class:"login",onsubmit:async e=>{e.preventDefault();err.hidden=true;b.disabled=true;try{await api(S.setup?"setup":"login",{name:n.value,password:p.value,code:c.value,at:S.org?S.org.slug:""});delete d.dataset.login;d.className="";d.close();await start()}catch(x){err.textContent=x.message;err.hidden=false;p.select()}finally{b.disabled=false}}},
+      h("h2",{},S.setup?"Créer le premier compte":S.org&&S.org.name||"Se connecter"),h("p",{},S.setup?"Cette personne pourra donner accès aux autres. Mot de passe : 10 caractères au moins.":S.unknown?"Cette adresse n'existe pas ou a changé. Vous pouvez quand même vous connecter ici.":"Entrez le nom et le mot de passe reçus de votre responsable. Oublié ? Il peut vous en donner un nouveau."),S.setup&&lc,ln,lp,err,b));d.showModal();(S.setup?c:n).focus()}
 $("#dlg").addEventListener("cancel",e=>{if(e.target.dataset.login)e.preventDefault()});
-$("#out").onclick=safe(async()=>{await api("logout",{});location.reload()});
-async function start(){const tk=/^#entrer=(.+)/.exec(location.hash);if(tk){history.replaceState(null,"","/");try{await api("enter",{ticket:tk[1]})}catch(e){toast(e.message,true)}}
-  S=await api("session");if(S.server&&!S.user)return login();const admin=!S.server||S.user.admin;document.body.classList.remove("wait");
-  if(S.server){$("#who").value=S.user.name;$("#who").closest("label").hidden=true;$("#out").hidden=false;$("#out").textContent="Déconnexion : "+S.user.name}
-  $("#cfg").hidden=!admin;S.admin=admin;await refresh(true);if(S.server){links[3].hidden=links[5].hidden=true;G.querySelector(".menu h3").after(links[6])}if(!localStorage.guide)guide(S.server?6:0)}
+const at=()=>location.pathname.slice(1);
+$("#out").onclick=()=>{const[lo,o]=field("Mot de passe actuel",{type:"password",autocomplete:"current-password"}),[ln,n]=field("Nouveau mot de passe (10 caractères au moins)",{type:"password",autocomplete:"new-password"});dialog(S.user.name,[h("p",{},S.org&&S.org.name||""),part("pw","Changer mon mot de passe",false,h("div",{class:"f",style:"margin-top:8px"},lo,ln),h("p",{},h("button",{onclick:safe(async()=>{await api("password",{old:o.value,new:n.value});$("#dlg").close();S.user.short=0;toast("Mot de passe changé")})},"Enregistrer"))),h("p",{},h("button",{class:"danger",onclick:safe(async()=>{await api("logout",{});location.reload()})},"Se déconnecter"))])};
+async function start(){const tk=/^#entrer=(.+)/.exec(location.hash);if(tk){history.replaceState(null,"",location.pathname);try{await api("enter",{ticket:tk[1]})}catch(e){toast(e.message,true)}}
+  S=await api("session?at="+at());if(S.server&&!S.user)return login();const admin=!S.server||S.user.admin;document.body.classList.remove("wait");
+  if(S.server){$("#who").value=S.user.name;$("#out").hidden=false;$("#out").textContent=S.user.name;history.replaceState(null,"","/"+(S.org?S.org.slug:""))}else $("#who").value=localStorage.who||S.who||"";
+  $("#cfg").hidden=!admin;S.admin=admin;await refresh(true);if(S.server){links[3].hidden=links[5].hidden=true;G.querySelector(".menu h3").after(links[6])}if(!localStorage.guide&&client())guide(0)}
 
 // ---- settings: companies, AI key, people, connection between the Winbooks computer and a server
 const choice=(...c)=>h("div",{class:"choice"},c.map(([title,text,note,fn])=>h("button",{onclick:fn},h("b",{},title),h("span",{},text),h("small",{},note))));
@@ -469,57 +495,50 @@ async function auto(id){const st=h("div",{}),code=h("div",{}),g=await api("setti
       ...(on?id?[h("button",{class:"main",onclick:link},"Activer pour cette société")]:found.length?found.map(c=>row(c.name,h("button",{class:"main",onclick:add(c)},"Ajouter"))):[h("p",{},"Toutes les sociétés trouvées sur ce PC sont déjà sur le site.")]:[]))};
   code.append(h("button",{onclick:safe(async()=>{if(g.agent.code&&!confirm("Créer un nouveau code ? L'ancien ne marchera plus."))return;const r=await api("connector",{});code.replaceChildren(copyRow(r.url),copyRow(r.code),h("small",{},"Ce code n'est montré qu'une fois."))})},g.agent.code?"Créer un nouveau code":"Créer le code"));
   dialog("Lien automatique",[h("ol",{},h("li",{},"Sur le PC où se trouve Winbooks, installez Compta Winbooks. ",h("a",{href:"https://github.com/ayouubmzariiii/compta-winbooks/releases/latest/download/ComptaWinbooks-Installer.exe",target:"_blank",rel:"noopener"},"Télécharger")),
-    h("li",{},"Ouvrez-le et choisissez « Avec le site en ligne »."),h("li",{},"Connectez-vous avec le même compte qu'ici. ",part("code","Ou avec un code",false,code)),h("li",{},"Laissez ce programme ouvert, il reste près de l'horloge.")),st]);
+    h("li",{},"Ouvrez-le, choisissez « À plusieurs, sur le site », puis « J'ai déjà une organisation »."),h("li",{},"Connectez-vous avec le même compte qu'ici. ",part("code","Ou avec un code",false,code)),h("li",{},"Laissez ce programme ouvert, il reste près de l'horloge.")),st]);
   await look();const t=setInterval(()=>st.isConnected&&$("#dlg").open?look().catch(()=>{}):clearInterval(t),3000)}
 const H4=t=>h("h4",{},t);
 const ago=t=>{const s=Math.round(Date.now()/1000-t);return s<60?"il y a quelques secondes":s<3600?`il y a ${Math.round(s/60)} min`:`il y a ${Math.round(s/3600)} h`};
 const row=(text,...b)=>h("div",{class:"row"},h("span",{},text),...b);
 $("#cfg").onclick=safe(()=>settings());
-async function settings(){const[g,found,v]=await Promise.all([api("settings"),api("companies"),S.server?null:api("update")]);const again=safe(async()=>{await refresh();await settings()});
-  const[lk,k]=field("Clé OpenRouter",{type:"password",autocomplete:"off",placeholder:g.ai_key?"Enregistrée. Écrire ici pour la remplacer":"sk-or-..."});
+function tabs(items){const body=h("div",{}),side=h("div",{class:"side"}),open=t=>{fold.tab=t;side.querySelectorAll("button").forEach(b=>b.setAttribute("aria-current",String(b.textContent===t)));body.replaceChildren(h("h4",{},t),...items.find(i=>i[0]===t)[1].filter(Boolean));body.scrollTop=0};side.append(...items.map(([t])=>h("button",{onclick:()=>open(t)},t)));open(items.some(i=>i[0]===fold.tab)?fold.tab:items[0][0]);return h("div",{class:"tabbed"},side,body)}
+async function settings(tab){if(tab)fold.tab=tab;const[g,found,v]=await Promise.all([api("settings"),api("companies"),S.server?null:api("update")]);const again=safe(async()=>{await refresh();await settings()});
   const[lf,f]=field("La société n'est pas dans la liste ? Son dossier Winbooks",{placeholder:"C:\\winbooks\\Data\\Dupont"});
   const add=(folder,remote)=>safe(async e=>{e.target.disabled=true;e.target.textContent="Lecture...";try{const r=await api("companies",{folder,remote});localStorage.client=r.id;await loadMeta();$("#client").value=r.id;await refresh(true);await company(r.id)}catch(x){await settings();throw x}});
-  const out=meta.server?[]:[H4("Sociétés"),...meta.clients.map(c=>row(c.name,h("button",{onclick:safe(()=>company(c.id))},"Régler"))),
-    ...(S.server?[]:found).map(c=>row(c.name+"",h("button",{class:"main",onclick:add(c.folder,c.remote)},"Ajouter"))),S.server?h("p",{},h("button",{class:"main",onclick:()=>choose()},"Ajouter une société")):h("div",{class:"copy"},lf,h("button",{onclick:e=>add(f.value,false)(e)},"Ajouter")),
-    H4("Lecture des PDF et scans par IA"),h("p",{},"Seuls des modèles gratuits sont utilisés. La clé est gratuite sur openrouter.ai. Sans clé, tout est lu par le programme lui-même, avec plus de points à vérifier."),
-    h("div",{class:"copy"},lk,h("button",{onclick:safe(async()=>{await api("settings",{ai_key:k.value});toast("Clé enregistrée");await again()})},"Enregistrer"))];
-  if(g.users){const[ln,n]=field("Nom",{autocomplete:"off"}),[lp,p]=field("Mot de passe",{type:"password",autocomplete:"new-password"}),a=h("input",{type:"checkbox"});
-    out.push(H4("Personnes"),...g.users.map(u=>row(u.name+(u.admin?" (responsable)":""),u.name!==S.user.name&&h("button",{class:"danger",onclick:safe(async()=>{if(confirm(`Retirer l'accès de ${u.name} ?`)){await api("users",{remove:u.name});await again()}})},"Retirer"))),
-      h("div",{class:"f"},ln,lp),h("div",{class:"row"},h("label",{class:"tick"},a,"Responsable : peut changer les réglages"),h("button",{onclick:safe(async()=>{await api("users",{name:n.value,password:p.value,admin:a.checked});toast("Accès enregistré");await again()})},"Donner accès")),
-      h("p",{},h("small",{},"Le même nom avec un nouveau mot de passe remplace l'ancien. Chaque personne voit toutes les sociétés.")),
-      H4("Lien automatique avec Winbooks"),row(g.agent.at?`Dernier contact du PC de Winbooks : ${ago(g.agent.at)}`:"Aucun PC relié. Facultatif.",h("button",{onclick:safe(()=>auto())},g.agent.at?"Voir":"Configurer")))}
-  else{const w=g.connector;
-    out.unshift(H4("Façon de travailler"),...(w?[h("p",{class:"check "+(w.error?"red":"green")},w.error||`Avec le site en ligne : relié à ${w.url}. Dernier contact ${w.ok?ago(w.ok):"en cours"}.`),h("p",{},"Laissez ce programme ouvert : il tient le site à jour et dépose les exports dans C:\\winbooks\\Export."),
-        h("button",{onclick:safe(async()=>{if(!confirm("Ne plus relier ce PC au site ? Le site ne sera plus mis à jour."))return;await api("connector",{remove:true});await again()})},"Revenir à « Sur cet ordinateur »")]
-      :[row("Sur cet ordinateur",h("button",{class:"main",onclick:()=>online()},"Travailler avec le site en ligne"))]))}
-  if(v)out.push(H4("Version"),row(!v.possible?"Programme lancé depuis le code source.":v.latest?`Version ${v.version}. La ${v.latest} est disponible.`:`Version ${v.version}`+(v.checked?", à jour.":""),
-    v.possible&&(v.latest?h("button",{class:"main",onclick:()=>updating()},"Mettre à jour"):h("button",{onclick:safe(async()=>{const n=await api("update/check",{});if(n.latest)return updating();toast("Vous avez la dernière version");await again()})},"Rechercher une mise à jour"))));
-  dialog("Réglages",out)}
-// this program, next to Winbooks: the exports made on the website
-const received=safe(async()=>{const box=h("div",{});let was;
-  const STATE={waiting:e=>e.placed?["orange","Dans le dossier de Winbooks, à importer"]:["red","Pas encore placé"],imported:()=>["green","Importé dans Winbooks"],taken:()=>["red","Numéros déjà pris dans Winbooks : ne pas importer, annuler"]};
-  const look=async()=>{const r=await api("received"),now=JSON.stringify([r.error,r.folder,r.exports,r.ok>0]);if(now===was)return;was=now;
-    box.replaceChildren(...[r.error&&h("p",{class:"check red"},r.error),!r.error&&!r.ok&&h("p",{},"Contact avec le site en cours..."),
-      r.ok&&!r.folder&&h("p",{class:"check red"},"Le dossier Export de Winbooks n'a pas été trouvé sur ce PC. Si Winbooks n'est pas dans C:\\winbooks : Réglages, revenez à « Sur cet ordinateur », puis reliez à nouveau en indiquant le dossier des sociétés."),
-      r.folder&&row("Placés dans "+r.folder,r.can_open&&h("button",{onclick:safe(()=>api("received/open",{}))},"Ouvrir le dossier")),
-      ...r.exports.map(e=>{const[k,t]=STATE[e.state](e);return h("div",{class:"check "+k},h("span",{style:"flex:1"},h("b",{},`${e.company} : ${many(e.n,"facture","factures")}`),h("br"),new Date(e.batch.replace(/^(....)(..)(..)T(..)(..)(..).*/,"$1-$2-$3T$4:$5:$6Z")).toLocaleString("fr-BE",{dateStyle:"short",timeStyle:"short"})+`. ${t}.`),
-        e.last&&e.state!=="imported"&&h("button",{onclick:safe(async x=>{if(!needName()||!confirm("Annuler cet export ? Les factures reviennent dans « Validées » sur le site. Son zip ne devra plus être importé."))return;x.target.disabled=true;try{await api("received/cancel",{client:e.client,batch:e.batch});toast("Export annulé")}finally{x.target.disabled=false}})},"Annuler"))}),
-      r.ok&&!r.exports.length&&h("p",{},"Aucun export pour l'instant. Faites-le sur le site : il arrive ici en quelques secondes."),
-      r.exports.some(e=>e.state==="waiting"&&e.placed)&&h("p",{},"Dans Winbooks : faites un Backup, puis menu Dossier, Importer. Choisissez le fichier, Tester, puis Importer si la liste reste vide.")].filter(Boolean))};
-  await look();dialog("Exports du site",[box]);const t=setInterval(()=>box.isConnected&&$("#dlg").open?look().catch(()=>{}):clearInterval(t),3000)});
-$("#got").onclick=()=>received();
+  const out=[["Sociétés",[h("p",{},S.server?"À faire vérifier par le comptable avant de valider des factures.":"Les sociétés trouvées dans le Winbooks de ce PC. Cliquez sur Ajouter pour commencer."),...meta.clients.map(c=>row(c.name,h("button",{onclick:safe(()=>company(c.id))},"Régler"))),
+    ...(S.server?[]:found).map(c=>row(c.name+"",h("button",{class:"main",onclick:add(c.folder,c.remote)},"Ajouter"))),S.server?!g.agent.code&&h("p",{},h("button",{class:"main",onclick:()=>choose()},"Ajouter une société")):h("div",{class:"copy",style:"margin-top:16px"},lf,h("button",{onclick:e=>add(f.value,false)(e)},"Ajouter"))]]];
+  if(g.users){const[ln,n]=field("Nom ou e-mail",{autocomplete:"off"}),[lp,p]=field("Mot de passe",{autocomplete:"off",value:newPass()}),a=h("input",{type:"checkbox"});
+    out.push(["Personnes",[...g.users.map(u=>row(u.name+(u.admin?" (responsable)":""),u.name!==S.user.name&&h("button",{class:"danger",onclick:safe(async()=>{if(confirm(`Retirer l'accès de ${u.name} ?`)){await api("users",{remove:u.name});await again()}})},"Retirer"))),
+      h("div",{class:"f",style:"margin-top:16px"},ln,lp),h("div",{class:"row"},h("label",{class:"tick"},a,"Responsable : peut changer les réglages"),h("button",{class:"main",onclick:safe(async()=>{const name=n.value.trim(),pass=p.value;await api("users",{name,password:pass,admin:a.checked});given(location.origin+"/"+(S.org?S.org.slug:""),name,pass,"Accès créé")})},"Créer l'accès")),
+      h("p",{},h("small",{},"Le même nom avec un nouveau mot de passe remplace l'ancien. Chaque personne voit toutes les sociétés."))]],
+      ["Winbooks",[h("p",{class:"check "+(meta.pc.on?"green":"orange")},meta.pc.on?"Le PC de Winbooks est connecté.":g.agent.at?`Le PC de Winbooks ne répond plus. Dernier contact ${ago(g.agent.at)}.`:g.agent.code?"Le PC de Winbooks n'est pas connecté.":"Aucun PC relié."),h("p",{},h("button",{onclick:safe(()=>auto())},"Voir le lien automatique"))]])}
+  if(!S.server||!S.org||!S.org.slug){const[lk,k]=field("Clé OpenRouter",{type:"password",autocomplete:"off",placeholder:g.ai_key?"Enregistrée. Écrire ici pour la remplacer":"sk-or-..."});
+    out.push(["Lecture par IA",[h("p",{},"Pour les PDF et les scans. Seuls des modèles gratuits sont utilisés. La clé est gratuite sur openrouter.ai. Sans clé, tout est lu par le programme lui-même, avec plus de points à vérifier."),h("div",{class:"copy"},lk,h("button",{onclick:safe(async()=>{await api("settings",{ai_key:k.value});toast("Clé enregistrée");await again()})},"Enregistrer"))]])}
+  if(!S.server){const[lw,w]=field("Votre nom, noté dans l'historique",{value:$("#who").value,autocomplete:"name"});
+    out.push(["Travail à plusieurs",[h("p",{},"Aujourd'hui, tout se fait sur ce PC. Avec le site, chaque collègue travaille dans son navigateur, avec son propre accès."),h("button",{class:"main",onclick:()=>online()},"Passer au site")]],
+      ["Ce programme",[h("div",{class:"copy"},lw,h("button",{onclick:()=>{$("#who").value=localStorage.who=w.value.trim();toast("Nom enregistré")}},"Enregistrer")),h("div",{style:"margin-top:16px"},versionRow(v))]])}
+  dialog("Réglages",[tabs(out)]);$("#dlg").className="wide"}
+const STATE={waiting:e=>e.placed?["orange","Dans le dossier de Winbooks, à importer"]:["red","Pas encore placé"],imported:()=>["green","Importé dans Winbooks"],taken:()=>["red","Numéros déjà pris dans Winbooks : ne pas importer, annuler"]};
+const exportRows=r=>[r.ok&&!r.folder&&h("p",{class:"check red"},"Le dossier Export de Winbooks n'a pas été trouvé sur ce PC. Si Winbooks n'est pas dans C:\\winbooks, séparez ce PC du site puis reliez-le en indiquant le dossier des sociétés."),
+  r.folder&&row("Placés dans "+r.folder,r.can_open&&h("button",{onclick:safe(()=>api("received/open",{}))},"Ouvrir le dossier")),
+  ...r.exports.map(e=>{const[k,t]=STATE[e.state](e);return h("div",{class:"check "+k},h("span",{style:"flex:1"},h("b",{},`${e.company} : ${many(e.n,"facture","factures")}`),h("br"),new Date(e.batch.replace(/^(....)(..)(..)T(..)(..)(..).*/,"$1-$2-$3T$4:$5:$6Z")).toLocaleString("fr-BE",{dateStyle:"short",timeStyle:"short"})+`. ${t}.`),
+    e.last&&e.state!=="imported"&&h("button",{onclick:safe(async x=>{if(!needName()||!confirm("Annuler cet export ? Les factures reviennent dans « Validées » sur le site. Son zip ne devra plus être importé."))return;x.target.disabled=true;try{await api("received/cancel",{client:e.client,batch:e.batch});toast("Export annulé")}finally{x.target.disabled=false}})},"Annuler"))}),
+  !r.exports.length&&h("p",{},r.ok?"Aucun export pour l'instant.":"Connexion au site en cours..."),
+  r.exports.some(e=>e.state==="waiting"&&e.placed)&&h("p",{},"Dans Winbooks : faites un Backup, puis menu Dossier, Importer. Choisissez le fichier, Tester, puis Importer si la liste reste vide.")].filter(Boolean);
+const versionRow=v=>row(!v.possible?"Programme lancé depuis le code source.":v.latest?`Version ${v.version}. La ${v.latest} est disponible.`:`Version ${v.version}`+(v.checked?", à jour.":""),
+  v.possible&&(v.latest?h("button",{class:"main",onclick:()=>updating()},"Mettre à jour"):h("button",{onclick:safe(async()=>{const n=await api("update/check",{});if(n.latest)return updating();toast("Vous avez la dernière version")})},"Rechercher une mise à jour")));
 const updating=safe(async()=>{const u=await api("update"),st=h("p",{},u.busy||`La version ${u.latest} est disponible. Vous avez la ${u.version}.`);let on=!!u.busy;
   const b=h("button",{class:"main",hidden:on||!u.latest,onclick:safe(async()=>{if(dirty&&!leave())return;b.hidden=true;on=true;try{await api("update",{})}catch(e){b.hidden=false;on=false;throw e}})},"Installer maintenant");
   dialog("Mise à jour",[st,h("p",{},h("small",{},"Le programme se ferme et se rouvre tout seul. Vos données restent en place.")),b]);
   const t=setInterval(async()=>{if(!st.isConnected||!$("#dlg").open)return clearInterval(t);if(!on)return;try{const n=await api("update");if(n.version!==u.version)return location.reload();if(n.error){on=false;b.hidden=false}st.className=n.error?"check red":"";st.textContent=n.error||n.busy||st.textContent}catch{st.textContent="Installation en cours. Cette page se recharge toute seule."}},1000)});
 $("#upd").onclick=()=>updating();
-// this program, next to Winbooks: work with the website. It signs in there and makes its own code
-function online(){const[lu,u]=field("Adresse du site",{value:"https://miwa.ink"}),[ln,n]=field("Nom ou e-mail",{autocomplete:"username"}),[lp,p]=field("Mot de passe",{type:"password",autocomplete:"current-password"}),
-    [lc,c]=field("Code créé sur le site",{autocomplete:"off"}),[ld,d]=field("Dossier des sociétés, si ce n'est pas C:\\winbooks\\Data",{placeholder:"facultatif"});
-  dialog("Travailler avec le site en ligne",[h("p",{},"Connectez-vous une fois avec le compte du responsable. Les sociétés Winbooks de ce PC et les factures pas encore exportées sont alors copiées sur le site, et le travail se fait là-bas."),lu,h("div",{class:"f",style:"margin-top:9px"},ln,lp),
-    h("p",{},h("small",{},"Le mot de passe n'est pas gardé sur ce PC. Pas encore de compte ? Créez-le d'abord sur le site.")),part("srv","Autres possibilités",false,h("div",{class:"f",style:"grid-template-columns:1fr"},ld,lc),h("p",{},h("small",{},"Avec un code, le nom et le mot de passe ne sont pas nécessaires.")))],
-    "Relier",async()=>{const b={url:u.value,name:n.value,password:p.value,code:c.value,folder:d.value};let r=await api("connector",b);
-      if(r.replace){if(!confirm(r.replace+" Continuer ?"))throw Error("Rien n'a été changé.");r=await api("connector",{...b,replace:true})}toast("Relié au site");await refresh(true)});n.focus()}
+// this program, next to Winbooks: start with the website. A new organization belongs to this computer
+function online(){const[lo,o]=field("Nom de votre organisation",{autocomplete:"organization",placeholder:"par exemple : Fiduciaire Dupont"}),[lu,u]=field("Adresse du site",{value:"https://miwa.ink"}),[ld,d]=field("Dossier des sociétés, si ce n'est pas C:\\winbooks\\Data",{placeholder:"facultatif"}),
+    [ln,n]=field("Nom ou e-mail d'un responsable",{autocomplete:"username"}),[lp,p]=field("Mot de passe",{type:"password",autocomplete:"current-password"});
+  const go=b=>async()=>{b={url:u.value,folder:d.value,...b()};toast("Connexion au site...");let r=await api("connector",b);if(r.replace){if(!confirm(r.replace+" Continuer ?"))throw Error("Rien n'a été changé.");r=await api("connector",{...b,replace:true})}page=b.create?"Personnes":"Accueil";$("#view").replaceChildren();toast("Ce PC est relié au site");$("#dlg").close();await refresh(true)};
+  fold.old=fold.adv=false;dialog("Travailler à plusieurs, sur le site",[lo,h("p",{},h("small",{},"Votre organisation reçoit sa propre adresse. Les sociétés Winbooks de ce PC et les factures pas encore exportées y sont copiées, et le travail se fait ensuite sur le site.")),
+    part("old","J'ai déjà une organisation",false,h("div",{class:"f",style:"margin-top:8px"},ln,lp),h("p",{},h("button",{onclick:safe(go(()=>({name:n.value,password:p.value})))},"Relier ce PC à mon organisation"))),part("adv","Réglages avancés",false,h("div",{class:"f",style:"grid-template-columns:1fr;margin-top:8px"},lu,ld))],
+    "Créer l'organisation",go(()=>{if(o.value.trim().length<2)throw Error("Écrivez le nom de votre organisation.");return{create:o.value}}));o.focus()}
 async function company(id){const c=await api("company/"+id);
   const[la,a]=field("Activité, en quelques mots",{value:c.activity||"",placeholder:"par exemple : menuiserie"}),[lv,v]=field("TVA déductible sur les voitures, en % (50 au plus)",{value:c.car_vat_pct??"",inputMode:"numeric"}),[ld,d]=field("Dernier jour de la dernière période clôturée",{type:"date",value:c.closed_until||""}),
     [li,i]=field("Accord écrit du client pour l'IA, signé par",{value:c.ai_signed_by||"",placeholder:"vide = pas d'accord"}),ok=h("input",{type:"checkbox",checked:!!c.vat_codes_checked});
@@ -543,8 +562,7 @@ const G=$("#guide"),pages=[...G.querySelectorAll("section")],links=pages.map((s,
 function guide(n){pages.forEach((s,i)=>{s.hidden=i!==n;links[i].setAttribute("aria-current",String(i===n))});pages[n].scrollTop=0;if(meta)for(const[id,d]of[["inbox","inbox\\"+(client()||"societe")],["clients","clients"],["exports","exports\\"+(client()||"societe")]])$("#"+id).textContent=meta.data+"\\"+d;
   G.querySelectorAll(".copy").forEach(c=>{c.querySelector("button")?.remove();c.append(copyBtn(c.querySelector("code").textContent))});if(!G.open)G.showModal()}
 G.querySelector(".end button").onclick=()=>G.close();G.onclose=()=>localStorage.guide="1";
-$("#help").onclick=()=>guide(S.server?6:0);
-$("#who").value=localStorage.who||"";$("#who").onchange=e=>localStorage.who=e.target.value;
+$("#help").onclick=()=>guide(S.server||meta&&meta.server?6:0);
 let now;$("#client").onfocus=()=>now=client();
 $("#client").onchange=safe(async()=>{if(!leave()){$("#client").value=now;return}now=localStorage.client=client();await refresh(true)});
 $("#add").onclick=()=>$("#files").click();

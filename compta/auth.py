@@ -41,28 +41,44 @@ def add_user(store: Store, name: str, password: str, admin=False, first=False):
             db.execute("INSERT OR REPLACE INTO settings VALUES('short',?)", (name,))
 
 
-def remove_user(store: Store, name: str):
+def remove_user(store: Store, name: str, all_=False):
+    """all_: the Winbooks computer may also remove the last person in charge, because it can always add one."""
     with store.tx() as db:
         db.execute("DELETE FROM users WHERE name=?", (name,))
         db.execute("DELETE FROM sessions WHERE user=?", (name,))
-        if not store.rows("SELECT 1 FROM users WHERE admin=1"):
+        if not all_ and not store.rows("SELECT 1 FROM users WHERE admin=1"):
             raise Refused("Il faut garder au moins un responsable.")
 
 
-def login(store: Store, name: str, password: str, ip: str) -> str:
-    """A session token. Five wrong passwords block this address, and this name from this address, for five minutes."""
-    t = time.time()
-    for k in [k for k, v in _fails.items() if t - v[-1] > 300]:
-        del _fails[k]
-    if len(_fails.get(ip, [])) >= 5:
-        raise Refused("Trop d'essais. Réessayer dans cinq minutes.")
+def verify(store: Store, name: str, password: str) -> str | None:
     u = store.rows("SELECT * FROM users WHERE name=? COLLATE NOCASE", " ".join(str(name or "").split()))
     stored = u[0]["hash"] if u else _hash("", b"0" * 16)  # the same time for an unknown name
-    if not hmac.compare_digest(_hash(str(password or "")[:200], bytes.fromhex(stored.split(":")[0])), stored) or not u:
-        _fails.setdefault(ip, []).append(t)
+    ok = hmac.compare_digest(_hash(str(password or "")[:200], bytes.fromhex(stored.split(":")[0])), stored)
+    return u[0]["name"] if u and ok else None
+
+
+def sign_in(stores: list, name: str, password: str, ip: str) -> tuple[int, str]:
+    """(which organization, name). The same name may exist in several: the password tells which one.
+    Five wrong passwords block this name from this address, twenty block the address, for five minutes."""
+    t, who_ = time.time(), (ip, " ".join(str(name or "").split()).lower())
+    for k in [k for k, v in list(_fails.items()) if t - v[-1] > 300]:
+        _fails.pop(k, None)
+    if len(_fails.get(ip, [])) >= 20 or len(_fails.get(who_, [])) >= 5:
+        raise Refused("Trop d'essais. Réessayer dans cinq minutes.")
+    here = [i for i, s in enumerate(stores) if s.rows("SELECT 1 FROM users WHERE name=? COLLATE NOCASE", " ".join(str(name or "").split()))][:8]
+    good = [(i, n) for i in here or [0] if (n := verify(stores[i], name, password))]
+    if not good:
+        for k in (ip, who_):
+            _fails.setdefault(k, []).append(t)
         raise Refused("Nom ou mot de passe incorrect.")
-    _fails.pop(ip, None)
-    return session(store, u[0]["name"])
+    if len(good) > 1:
+        raise Refused("Vous avez un accès dans plusieurs organisations. Ouvrez l'adresse de celle que vous voulez.")
+    _fails.pop(who_, None)
+    return good[0]
+
+
+def login(store: Store, name: str, password: str, ip: str) -> str:
+    return session(store, sign_in([store], name, password, ip)[1])
 
 
 def session(store: Store, name: str) -> str:
@@ -73,80 +89,18 @@ def session(store: Store, name: str) -> str:
     return token
 
 
-# ---------------------------------------------------------------- access given on the Winbooks computer
-# A person asks on the website and gets a number. The Winbooks computer shows name and number; only there is it allowed.
-# The answer goes to the browser that asked, which alone knows the secret of its request. Kept in memory: a restart only means asking again.
-
-WAIT = 900
-_asks: dict[str, dict] = {}  # fingerprint of the secret -> request
 _tickets: dict[str, tuple[str, float]] = {}
 
 
-def _fresh():
-    for k in [k for k, a in list(_asks.items()) if time.time() - a["at"] > WAIT]:
-        _asks.pop(k, None)
-
-
-def ask(store: Store, name: str, password: str, ip: str) -> dict:
-    _fresh()
-    name = " ".join(str(name or "").split())[:60]
-    if len(name) < 2 or name == "système":
-        raise Refused("Indiquer votre nom.")
-    if not 10 <= len(str(password or "")) <= 200:
-        raise Refused("Le mot de passe doit avoir au moins 10 caractères.")
-    if len(_asks) >= 50 or sum(a["ip"] == ip for a in _asks.values()) >= 20:  # a whole office has one address
-        raise Refused("Trop de demandes. Réessayer dans quinze minutes.")
-    secret, used = secrets.token_urlsafe(32), {a["number"] for a in _asks.values()}
-    number = next(n for n in iter(lambda: f"{secrets.randbelow(10000):04d}", None) if n not in used)
-    _asks[h(secret)] = {"name": name, "hash": _hash(password, secrets.token_bytes(16)), "number": number, "ip": ip, "at": time.time(), "state": "waiting"}
-    return {"secret": secret, "number": number}
-
-
-def answer(store: Store, secret: str) -> tuple[str, str | None]:
-    """(state, session token once allowed)"""
-    _fresh()
-    a = _asks.get(h(str(secret or "")))
-    if not a:
-        return "gone", None
-    if a["state"] == "waiting":
-        return "waiting", None
-    _asks.pop(h(secret), None)
-    return a["state"], session(store, a["name"]) if a["state"] == "allowed" else None
-
-
-def asked(store: Store) -> list[dict]:
-    _fresh()
-    known = {u["name"].lower() for u in users(store)}
-    return [{"key": k, "name": a["name"], "number": a["number"], "known": a["name"].lower() in known} for k, a in list(_asks.items()) if a["state"] == "waiting"]
-
-
-def decide(store: Store, key: str, allow: bool, by: str):
-    _fresh()
-    a = _asks.get(str(key))
-    if not a or a["state"] != "waiting":
-        raise Refused("Cette demande n'existe plus. La personne doit en faire une nouvelle.")
-    if allow:
-        with store.tx() as db:
-            old = store.rows("SELECT name,admin FROM users WHERE name=? COLLATE NOCASE", a["name"])
-            if old and old[0]["admin"]:
-                raise Refused("Ce nom est celui d'un responsable : son mot de passe se change sur le site, dans Réglages.")
-            a["name"] = old[0]["name"] if old else a["name"]
-            db.execute("INSERT OR REPLACE INTO users VALUES(?,?,0)", (a["name"], a["hash"]))
-            db.execute("DELETE FROM sessions WHERE user=?", (a["name"],))
-            store.log(by, "accès donné sur le PC de Winbooks", None, name=a["name"], known=bool(old))
-    a["state"] = "allowed" if allow else "refused"
-
-
-def ticket(store: Store, name: str) -> str:
-    """Opens the website from the Winbooks computer, as a person in charge. Works once, for one minute."""
+def ticket(store: Store, org: str) -> str | None:
+    """Opens the website from the Winbooks computer, as the person in charge. Works once, for one minute, in this organization only."""
     admins = [u["name"] for u in users(store) if u["admin"]]
-    who_ = next((a for a in admins if a.lower() == str(name or "").lower()), admins[0] if len(admins) == 1 else None)
-    if not who_:
-        raise Refused("Ce PC ne sait pas au nom de qui ouvrir le site. Connectez-vous sur le site, ou reliez ce PC à nouveau.")
+    if len(admins) != 1:
+        return None  # nobody, or the history would show the wrong person: the login page opens instead
     for k in [k for k, v in list(_tickets.items()) if v[1] < time.time()]:
         _tickets.pop(k, None)
-    t = secrets.token_urlsafe(32)
-    _tickets[h(t)] = (who_, time.time() + 60)
+    t = f"{org}.{secrets.token_urlsafe(32)}"
+    _tickets[h(t)] = (admins[0], time.time() + 60)
     return t
 
 
