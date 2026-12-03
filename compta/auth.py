@@ -23,12 +23,12 @@ def users(store: Store) -> list[dict]:
     return store.rows("SELECT name,admin FROM users ORDER BY name")
 
 
-def add_user(store: Store, name: str, password: str, admin=False):
-    """Also sets a new password for an existing name."""
+def add_user(store: Store, name: str, password: str, admin=False, first=False):
+    """Also sets a new password for an existing name. first: the account written in the settings of the server, whose password may be short for a start."""
     name = " ".join(str(name or "").split())[:60]
     if len(name) < 2 or name == "système":
         raise Refused("Indiquer le nom de la personne.")
-    if len(str(password or "")) < 10:
+    if len(str(password or "")) < 10 and not (first and password):
         raise Refused("Le mot de passe doit avoir au moins 10 caractères.")
     with store.tx() as db:
         old = store.rows("SELECT name,admin FROM users WHERE name=? COLLATE NOCASE", name)
@@ -36,6 +36,9 @@ def add_user(store: Store, name: str, password: str, admin=False):
             name, admin = old[0]["name"], old[0]["admin"]
         db.execute("INSERT OR REPLACE INTO users VALUES(?,?,?)", (name, _hash(password, secrets.token_bytes(16)), int(admin)))
         db.execute("DELETE FROM sessions WHERE user=?", (name,))
+        db.execute("DELETE FROM settings WHERE key='short' AND value=?", (name,))
+        if len(password) < 10:
+            db.execute("INSERT OR REPLACE INTO settings VALUES('short',?)", (name,))
 
 
 def remove_user(store: Store, name: str):
@@ -67,7 +70,7 @@ def login(store: Store, name: str, password: str, ip: str) -> str:
 
 
 def who(store: Store, token: str | None) -> dict | None:
-    r = store.rows("SELECT u.name, u.admin FROM sessions s JOIN users u ON u.name=s.user WHERE s.token=? AND s.expires>?", h(token), time.time()) if token else []
+    r = store.rows("SELECT u.name, u.admin, EXISTS(SELECT 1 FROM settings WHERE key='short' AND value=u.name) short FROM sessions s JOIN users u ON u.name=s.user WHERE s.token=? AND s.expires>?", h(token), time.time()) if token else []
     return r[0] if r else None
 
 

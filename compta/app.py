@@ -1,7 +1,7 @@
 """Review screen and background worker.
 
 python -m compta.app [data folder]                                on this computer only: http://127.0.0.1:8765
-python -m compta.app [data folder] --url https://compta.exemple.be   server mode: login required, reachable by others at that address
+python -m compta.app [data folder] --url https://miwa.ink   server mode: login required, reachable by others at that address
 
 Files dropped in <data>/inbox/<client id>/ are picked up automatically.
 """
@@ -554,6 +554,8 @@ def server() -> uvicorn.Server:
     for f, a in ((worker, ()), (follow_winbooks, ()), *(() if URL else ((agent.run, (store.data,)),))):
         threading.Thread(target=f, args=a, daemon=True).start()
     print(f"Ouvrir {URL or f'http://127.0.0.1:{PORT}'}   Dossiers : {store.data / 'clients'}", flush=True)
+    if URL and not auth.users(store) and os.environ.get("COMPTA_ADMIN") and os.environ.get("COMPTA_PASSWORD"):
+        auth.add_user(store, os.environ["COMPTA_ADMIN"], os.environ["COMPTA_PASSWORD"], admin=True, first=True)
     if URL and not auth.users(store):
         print(f"Premier démarrage. Code pour créer le compte du responsable : {SETUP['code']}", flush=True)
     host = os.environ.get("COMPTA_BIND") or ("0.0.0.0" if URL else "127.0.0.1")

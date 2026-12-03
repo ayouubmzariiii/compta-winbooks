@@ -229,7 +229,7 @@ dialog .f label,.copy label,.login label{color:var(--soft);font-size:13px}.copy 
     <h4>Winbooks reste sur son ordinateur</h4>
     <ol>
       <li>Sur le serveur, le responsable ouvre <b>Réglages</b> et crée un code.</li>
-      <li>Sur l'ordinateur où se trouve Winbooks, installez Compta Winbooks, ouvrez <b>Réglages</b>, <b>Relier à un serveur</b>, et écrivez l'adresse et le code.</li>
+      <li>Sur l'ordinateur où se trouve Winbooks, installez Compta Winbooks, ouvrez <b>Réglages</b>, <b>Envoyer ce Winbooks vers le site en ligne</b>, et écrivez l'adresse et le code.</li>
       <li>Laissez ce programme ouvert. Il envoie au serveur les changements de Winbooks et dépose les exports dans <code>C:\winbooks\Export</code>.</li>
     </ol>
     <p>Si cet ordinateur est éteint, vous pouvez continuer à contrôler des factures. L'export attend qu'il soit rallumé, pour ne pas donner de mauvais numéros.</p>
@@ -283,6 +283,7 @@ async function loadMeta(){meta=await api("meta");const s=$("#client"),v=s.value|
   if(changed("clients",meta.clients)){s.replaceChildren(...meta.clients.map(c=>h("option",{value:c.id},c.name)));if(meta.clients.some(c=>c.id===v))s.value=v}
   const c=meta.clients.find(c=>c.id===s.value),n=$("#note"),q=count("queued"),todo=count("review,error"),ok=count("approved");n.hidden=!c||c.ai&&c.data_class!=="synthetic";
   n.textContent=!c?"":c.data_class==="synthetic"?"Société de test : données fictives.":"PDF et scans sont lus sans IA : leurs données sont à vérifier de plus près. Les XML Peppol ne sont pas concernés.";
+  if(S.user&&S.user.short){n.hidden=false;n.textContent="Votre mot de passe est trop facile à deviner. Changez-le dans Réglages, Personnes : même nom, nouveau mot de passe."}
   if(meta.stuck.length){n.hidden=false;n.textContent="Fichiers non traités dans inbox (type refusé, vide ou trop volumineux) : "+meta.stuck.slice(0,5).join(", ")+(meta.stuck.length>5?"...":"")}
   for(const[id,text,on]of[["#add",q?`Lecture en cours : ${q}`:"XML Peppol, PDF, scan ou photo",!todo&&!ok],["#review",todo?many(todo,"facture à valider","factures à valider"):"Rien à valider",!!todo],["#export",ok?many(ok,"facture prête","factures prêtes"):"Aucune facture prête",!!ok]]){$(id+" small").textContent=text;$(id).className=on?"todo":""}
   const w=c&&meta.winbooks[c.id],W=$("#wb");W.textContent=!w||!w.folder?"Relier à Winbooks":w.error?"Winbooks : à vérifier":"Winbooks à jour";W.className=!w||!w.folder?"":w.error?"bad":"ok";
@@ -374,7 +375,7 @@ async function upload(files){if(!files.length||!client())return;const fd=new For
 let S={server:false,user:null,setup:false};
 const field=(label,props)=>{const i=h("input",props);return[h("label",{},label,i),i]};
 function login(){const d=$("#dlg");if(d.dataset.login)return;d.dataset.login="1";d.close();
-  const[ln,n]=field("Votre nom",{autocomplete:"username",required:true}),[lp,p]=field(S.setup?"Mot de passe (10 caractères au moins)":"Mot de passe",{type:"password",autocomplete:S.setup?"new-password":"current-password",required:true}),[lc,c]=field("Code affiché sur le serveur",{autocomplete:"off",required:S.setup});
+  const[ln,n]=field(S.setup?"Votre nom":"Nom ou e-mail",{autocomplete:"username",required:true}),[lp,p]=field(S.setup?"Mot de passe (10 caractères au moins)":"Mot de passe",{type:"password",autocomplete:S.setup?"new-password":"current-password",required:true}),[lc,c]=field("Code affiché sur le serveur",{autocomplete:"off",required:S.setup});
   d.replaceChildren(h("form",{class:"login",onsubmit:safe(async e=>{e.preventDefault();await api(S.setup?"setup":"login",{name:n.value,password:p.value,code:c.value});delete d.dataset.login;d.close();await start()})},
     h("img",{src:"/logo.svg",alt:"",width:"56"}),h("h3",{},S.setup?"Créer le compte du responsable":"Se connecter"),S.setup&&lc,ln,lp,h("button",{class:"main"},S.setup?"Créer le compte":"Se connecter")));d.showModal();(S.setup?c:n).focus()}
 $("#dlg").addEventListener("cancel",e=>{if(e.target.dataset.login)e.preventDefault()});
@@ -401,11 +402,11 @@ async function settings(){const[g,found]=await Promise.all([api("settings"),api(
       h("div",{class:"f"},ln,lp),h("div",{class:"row"},h("label",{class:"tick"},a,"Responsable : peut changer les réglages"),h("button",{onclick:safe(async()=>{await api("users",{name:n.value,password:p.value,admin:a.checked});toast("Accès enregistré");await again()})},"Donner accès")),
       h("p",{},h("small",{},"Le même nom avec un nouveau mot de passe remplace l'ancien. Chaque personne voit toutes les sociétés.")),
       H4("Ordinateur où se trouve Winbooks"),h("p",{class:"check "+(g.agent.at&&Date.now()/1000-g.agent.at<60?"green":"orange")},g.agent.at?`Dernier contact ${ago(g.agent.at)}.`:"Pas encore relié."),
-      h("ol",{},h("li",{},"Installez Compta Winbooks sur l'ordinateur où se trouve Winbooks."),h("li",{},"Là-bas, ouvrez Réglages, « Relier à un serveur », et écrivez l'adresse et le code ci-dessous.")),
+      h("ol",{},h("li",{},"Installez Compta Winbooks sur l'ordinateur où se trouve Winbooks."),h("li",{},"Là-bas, ouvrez Réglages, « Envoyer ce Winbooks vers le site en ligne », et écrivez l'adresse et le code ci-dessous.")),
       h("button",{onclick:safe(async e=>{if(g.agent.code&&!confirm("Créer un nouveau code ? L'ancien ne marchera plus."))return;const r=await api("connector",{});e.target.replaceWith(copyRow(r.url),copyRow(r.code),h("small",{},"Ce code n'est montré qu'une fois."))})},g.agent.code?"Nouveau code":"Créer le code"))}
-  else{const[lu,u]=field("Adresse du serveur",{placeholder:"https://compta.exemple.be"}),[lc,c]=field("Code",{type:"password",autocomplete:"off"}),[ld,d]=field("Dossier des sociétés, si ce n'est pas C:\\winbooks\\Data",{placeholder:"facultatif"}),w=g.connector;
-    out.push(part("srv","Relier à un serveur",!!w,...(w?[h("p",{class:"check "+(w.error?"red":"green")},w.error||`Relié à ${w.url}. Dernier contact ${w.ok?ago(w.ok):"en cours"}.`),h("p",{},"Laissez ce programme ouvert : il tient le serveur à jour et dépose les exports dans C:\\winbooks\\Export."),h("button",{onclick:safe(async()=>{await api("connector",{remove:true});await again()})},"Ne plus relier")]
-      :[h("p",{},"Seulement si votre équipe travaille sur un serveur. Le code se crée là-bas, dans Réglages."),h("div",{class:"f"},lu,lc),h("div",{class:"f",style:"grid-template-columns:1fr"},ld),h("p",{},h("button",{onclick:safe(async()=>{await api("connector",{url:u.value,code:c.value,folder:d.value});toast("Relié au serveur");await again()})},"Relier"))])))}
+  else{const[lu,u]=field("Adresse du site",{value:"https://miwa.ink"}),[lc,c]=field("Code",{type:"password",autocomplete:"off"}),[ld,d]=field("Dossier des sociétés, si ce n'est pas C:\\winbooks\\Data",{placeholder:"facultatif"}),w=g.connector;
+    out.push(part("srv","Envoyer ce Winbooks vers le site en ligne",!!w,...(w?[h("p",{class:"check "+(w.error?"red":"green")},w.error||`Relié à ${w.url}. Dernier contact ${w.ok?ago(w.ok):"en cours"}.`),h("p",{},"Laissez ce programme ouvert : il tient le serveur à jour et dépose les exports dans C:\\winbooks\\Export."),h("button",{onclick:safe(async()=>{await api("connector",{remove:true});await again()})},"Ne plus relier")]
+      :[h("p",{},"Le site en ligne ne peut pas voir le Winbooks de cet ordinateur. Ce programme fait le lien. Pour obtenir le code : ouvrez le site, Réglages, « Créer le code »."),h("div",{class:"f"},lu,lc),h("div",{class:"f",style:"grid-template-columns:1fr"},ld),h("p",{},h("button",{onclick:safe(async()=>{await api("connector",{url:u.value,code:c.value,folder:d.value});toast("Relié au serveur");await again()})},"Relier"))])))}
   dialog("Réglages",out)}
 async function company(id){const c=await api("company/"+id);
   const[la,a]=field("Activité, en quelques mots",{value:c.activity||"",placeholder:"par exemple : menuiserie"}),[lv,v]=field("TVA déductible sur les voitures, en % (50 au plus)",{value:c.car_vat_pct??"",inputMode:"numeric"}),[ld,d]=field("Dernier jour de la dernière période clôturée",{type:"date",value:c.closed_until||""}),

@@ -1,13 +1,22 @@
-# DOMAIN=compta.exemple.be docker compose up -d --build     then: docker compose logs app   (code for the first account)
+# Settings in .env next to this file (never in git):
+#   DOMAIN=miwa.ink
+#   COMPTA_ADMIN=name or e-mail of the first person      both optional: without them, "docker compose logs app"
+#   COMPTA_PASSWORD=password of that person              shows a code to create the first account on screen
+# The server already has nginx:   docker compose up -d --build                   and nginx.conf
+# The server has nothing yet:     docker compose --profile caddy up -d --build   (https by itself)
 services:
   app:
     build: ../..
     restart: unless-stopped
     environment:
-      COMPTA_URL: https://${DOMAIN:?the address of the server, for example compta.exemple.be}
-      FORWARDED_ALLOW_IPS: "*" # only caddy can reach this container: no port is published
+      COMPTA_URL: https://${DOMAIN:?the address of the server, for example miwa.ink}
+      COMPTA_ADMIN: ${COMPTA_ADMIN:-}
+      COMPTA_PASSWORD: ${COMPTA_PASSWORD:-}
+      FORWARDED_ALLOW_IPS: "*" # only nginx or caddy on this machine can reach it
+    ports: ["127.0.0.1:8765:8765"]
     volumes: [data:/data]
-  caddy: # https, with a certificate it obtains and renews by itself
+  caddy:
+    profiles: [caddy]
     image: caddy:2
     restart: unless-stopped
     command: caddy reverse-proxy --from ${DOMAIN} --to app:8765

@@ -54,6 +54,24 @@ def test_the_login_protects_everything(server):
     assert "Trop d'essais" in out.post("/api/login", json=ADA).json()["error"]
 
 
+def test_first_account_from_the_server_settings(tmp_path, monkeypatch):
+    monkeypatch.setattr(app, "store", Store(tmp_path / "s"))
+    monkeypatch.setattr(app, "URL", HOST)
+    monkeypatch.setattr(app.threading.Thread, "start", lambda self: None)
+    monkeypatch.setenv("COMPTA_ADMIN", "ada@example.com")
+    monkeypatch.setenv("COMPTA_PASSWORD", "short")
+    app.server()
+    monkeypatch.setenv("COMPTA_PASSWORD", "other")
+    app.server()  # a restart changes nothing
+    monkeypatch.undo()
+    s = Store(tmp_path / "s")
+    assert auth.who(s, auth.login(s, "Ada@example.com", "short", "x")) == {"name": "ada@example.com", "admin": 1, "short": 1}
+    with pytest.raises(pipeline.Refused):
+        auth.add_user(s, "ada@example.com", "tiny")
+    auth.add_user(s, "ada@example.com", "a longer one")
+    assert not auth.who(s, auth.login(s, "ada@example.com", "a longer one", "x"))["short"]
+
+
 def test_plain_http_stays_in_the_office():
     for ok in ("https://compta.exemple.be", "http://192.168.1.20:8765", "http://serveur:8765/"):
         assert agent.safe_url(ok) == ok.rstrip("/")

@@ -21,7 +21,7 @@ def safe_url(url: str) -> str:
     """https, or plain http inside the office network only: the code and the accounts travel on it."""
     u = urlsplit(url.strip().rstrip("/"))
     if u.scheme not in ("http", "https") or not u.hostname or u.path or u.query or u.username:
-        raise Refused("Adresse du serveur incorrecte. Exemple : https://compta.exemple.be")
+        raise Refused("Adresse du serveur incorrecte. Exemple : https://miwa.ink")
     if u.scheme == "http":
         try:
             private = ipaddress.ip_address(u.hostname).is_private

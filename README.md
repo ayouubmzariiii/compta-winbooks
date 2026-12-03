@@ -28,10 +28,20 @@ A new version: push a tag (`v1.0.1`). GitHub builds the installer, installs it o
 ## On a server, for several people
 
 ```
-DOMAIN=compta.exemple.be docker compose -f deploy/server/docker-compose.yml up -d --build
+cd deploy/server
+docker compose --profile caddy up -d --build
 ```
 
-The domain must point to the server. Caddy obtains the https certificate. `docker compose -f deploy/server/docker-compose.yml logs app` shows the code to create the first account; that person gives access to the others in **Réglages**.
+The domain must point to the server. Write the domain and the first account in `deploy/server/.env` first (see the top of `docker-compose.yml`). Caddy obtains the https certificate. That first person gives access to the others in **Réglages**.
+
+When the server already has nginx (first disable the old site that uses this domain: remove its link in `/etc/nginx/sites-enabled/`), leave out `--profile caddy`, then:
+
+```
+sudo cp nginx.conf /etc/nginx/sites-available/miwa.ink
+sudo ln -s /etc/nginx/sites-available/miwa.ink /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx -d miwa.ink
+```
 
 Inside an office network, without a domain, on any computer with Python:
 
@@ -41,7 +51,7 @@ python -m compta.app data --url http://192.168.1.20:8765
 
 Plain http is refused for an address on the internet: passwords would be readable.
 
-**Winbooks stays where it is.** Install the Windows program on the computer that has Winbooks, then Réglages, *Relier à un serveur*, with the address and the code made on the server. It calls the server every four seconds (no port to open in the office), sends what changed in Winbooks, and puts the exports in `C:\winbooks\Export`. If that computer is off, checking goes on but exporting waits, because the last numbers could be old.
+**Winbooks stays where it is.** Install the Windows program on the computer that has Winbooks, then Réglages, *Envoyer ce Winbooks vers le site en ligne*, with the address and the code made on the server. It calls the server every four seconds (no port to open in the office), sends what changed in Winbooks, and puts the exports in `C:\winbooks\Export`. If that computer is off, checking goes on but exporting waits, because the last numbers could be old.
 
 What goes to the server: account numbers and names, supplier and customer cards with their bank accounts, last numbers, and number, date, total and comment of the invoices already booked. Not the bank journal, balances or ledger. Every person with access sees every company. Back up the `data` volume.
 
