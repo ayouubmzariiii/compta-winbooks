@@ -20,7 +20,7 @@ try {
   python -c "import fitz,sys; d=fitz.open(sys.argv[1]); d[0].get_pixmap(dpi=200).save('dist/scan.png')" (Get-ChildItem factures_test/*.pdf)[0].FullName
   $form = @{ files = @(Get-Item dist/scan.png) + @(Get-ChildItem factures_test/*.pdf)[0] }
   Invoke-RestMethod "$web/api/upload/essai" -Method Post -Headers $x -Form $form | ConvertTo-Json
-  Wait-For "reading" { @(Invoke-RestMethod "$web/api/docs?client=essai&status=review").Count -eq 2 }
+  Wait-For "reading" { (Invoke-RestMethod "$web/api/docs?client=essai&status=review").Count -eq 2 }
   $docs = Invoke-RestMethod "$web/api/docs?client=essai&status=review"
   $docs | ConvertTo-Json | Tee-Object dist/check/docs.json
   if (@($docs | Where-Object { -not $_.total }).Count) { throw "a total was not read" }
@@ -33,11 +33,12 @@ try {
   Install  # an update while it runs
   if (Get-Process "Compta Winbooks" -ErrorAction SilentlyContinue) { throw "still running after the update" }
   Start-Process $exe "--hidden"
-  Wait-For "second start" { @(Invoke-RestMethod "$web/api/docs?client=essai&status=review").Count -eq 2 }
+  Wait-For "second start" { (Invoke-RestMethod "$web/api/docs?client=essai&status=review").Count -eq 2 }
   Start-Process "$env:LOCALAPPDATA\Programs\Compta Winbooks\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES" -Wait
   Wait-For "removal" { -not (Test-Path $exe) }
   if (-not (Test-Path "$data\compta.db")) { throw "the data must stay" }
   "OK"
 } finally {
+  try { Invoke-RestMethod "$web/api/docs?client=essai&status=review,error,queued" | ConvertTo-Json | Set-Content dist/check/end.json } catch {}
   Copy-Item "$data\journal*.txt" dist/check -ErrorAction SilentlyContinue
 }

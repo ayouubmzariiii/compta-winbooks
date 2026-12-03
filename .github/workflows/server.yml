@@ -13,7 +13,7 @@ jobs:
       - run: docker run --rm -v "$PWD/tests:/app/tests" -v "$PWD/factures_test:/app/factures_test" -v "$PWD/demo_import:/app/demo_import" compta python -m pytest tests -q -p no:cacheprovider
       - name: it answers, asks for a login, and prints the first code
         run: |
-          docker run -d --name c -p 8765:8765 -e COMPTA_URL=http://localhost:8765 compta
+          docker run -d --name compta -p 8765:8765 -e COMPTA_URL=http://localhost:8765 compta
           for i in $(seq 30); do curl -fs localhost:8765/api/session && break; sleep 1; done
           test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8765/api/meta)" = 401
-          docker logs c | grep "Code pour créer"
+          docker logs compta | grep "Code pour créer"
