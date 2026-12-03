@@ -78,7 +78,7 @@ details details{margin-top:12px}
 summary{cursor:pointer;font-weight:600;padding:3px 0}
 footer{position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:12px 18px;display:flex;gap:9px;align-items:center;flex-wrap:wrap}
 footer .main{flex:1;padding:10px;font-size:16px}
-#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 20px;border-radius:10px;max-width:80vw;z-index:9}
+#toast{position:fixed;inset:auto;margin:0;border:0;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 20px;border-radius:10px;max-width:80vw;z-index:9}
 #toast.bad{background:var(--red)}
 .empty{padding:48px 24px;text-align:center;color:var(--soft);max-width:460px;margin:0 auto}
 .empty h2{color:var(--ink);font-size:19px;margin:0 0 8px}.empty button{margin:8px 4px 0}
@@ -91,7 +91,16 @@ code{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding
 ol{padding-left:22px;margin:8px 0}li{margin:6px 0}
 dialog h4{margin:22px 0 6px;font-size:15px}dialog pre{white-space:pre-wrap;font:12px/1.45 Consolas,monospace;background:var(--bg);padding:10px;border-radius:8px;max-height:300px;overflow:auto}
 dialog .f label,.copy label,.login label{color:var(--soft);font-size:13px}.copy label{flex:1}.copy:has(label){align-items:flex-end}.row{display:flex;gap:10px;align-items:center;padding:5px 0}.row>:first-child{flex:1}.tick{display:flex;gap:8px;align-items:center}.tick input{width:18px}
-.login{display:grid;gap:13px;max-width:340px;margin:10px auto}.login h3{margin:0}
+body.wait>:not(dialog,#toast){display:none!important}
+#dlg.page{width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border-radius:0;background:var(--bg)}
+#dlg.page[open]{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
+.brand{background:var(--brand);color:#fff;padding:48px clamp(28px,5vw,72px);display:flex;flex-direction:column;justify-content:center;gap:18px}
+.brand h1{margin:0;font-size:clamp(26px,3vw,38px);line-height:1.15;max-width:15ch}.brand p{margin:0;max-width:42ch;color:#d5e9ec;font-size:16px}.brand ul{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:10px}
+.brand li{margin:0;display:flex;gap:12px;align-items:center}.brand i{flex:none;width:26px;height:26px;border-radius:50%;border:1.5px solid #8fc4cd;display:grid;place-items:center;font-style:normal;font-weight:700;font-size:13px}
+.login{display:grid;gap:16px;width:min(380px,100% - 48px);margin:auto}.login h2{margin:0;font-size:24px}.login p{margin:0;color:var(--soft)}.login label{color:var(--ink)!important;font-size:14px!important;font-weight:600}.login input{padding:11px 12px;margin-top:5px;font-weight:400}.login button{padding:11px;font-size:16px;margin-top:4px}.login .check{margin:0;color:var(--red)}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}.choice button{text-align:left;padding:16px;display:flex;flex-direction:column;gap:6px;border-width:1.5px;border-radius:12px}.choice b{font-size:16px}.choice span{color:var(--soft);font-size:14px}.choice small{color:var(--brand);font-weight:600;margin-top:auto;padding-top:6px}
+.empty:has(.choice){max-width:620px}.empty .choice button{margin:0}
+@media(max-width:700px){#dlg.page[open]{display:flex;flex-direction:column}.brand{padding:24px;gap:8px;flex:none}.brand ul,.brand p{display:none}.brand img{width:40px;height:40px}.choice{grid-template-columns:1fr}}
 #guide{width:min(960px,96vw);height:min(680px,92vh);padding:0}
 #guide[open]{display:grid;grid-template-columns:230px 1fr;grid-template-rows:1fr auto}
 #guide .menu{background:var(--bg);padding:18px 12px;display:flex;flex-direction:column;gap:3px;grid-row:1/3;overflow:auto}
@@ -108,7 +117,7 @@ dialog .f label,.copy label,.login label{color:var(--soft);font-size:13px}.copy 
 [hidden]{display:none!important}
 </style>
 </head>
-<body>
+<body class="wait">
 <header>
   <h1><img src="/logo.svg" alt="" width="26" height="26">Compta Winbooks</h1>
   <label>Société <select id="client"></select></label>
@@ -133,7 +142,7 @@ dialog .f label,.copy label,.login label{color:var(--soft);font-size:13px}.copy 
   <section id="view" aria-label="Document"></section>
   <aside aria-label="Contrôle" id="panel"></aside>
 </main>
-<div id="toast" role="status" hidden></div>
+<div id="toast" role="status" popover="manual" hidden></div>
 <dialog id="dlg"></dialog>
 <dialog id="guide" aria-label="Guide">
   <div class="menu"><h3>Guide</h3></div>
@@ -224,12 +233,21 @@ dialog .f label,.copy label,.login label{color:var(--soft);font-size:13px}.copy 
     <p>Le fichier de chaque société est ici :</p>
     <div class="copy"><code id="clients"></code></div>
   </section>
-  <section data-t="En ligne, avec Winbooks">
-    <h3>Utiliser le site avec Winbooks</h3>
-    <p>Winbooks reste sur votre ordinateur. Vous envoyez ses fichiers au site, et vous importez dans Winbooks le zip que le site prépare. Rien à installer.</p>
+  <section data-t="Relier Winbooks au site">
+    <h3>Relier Winbooks au site</h3>
+    <p>Winbooks reste sur votre ordinateur. Le site propose deux façons d'échanger avec lui :</p>
+    <table>
+      <tr><th></th><th>À la main</th><th>Automatique</th></tr>
+      <tr><td>À installer</td><td>Rien</td><td>Compta Winbooks sur le PC de Winbooks</td></tr>
+      <tr><td>Mettre le site à jour</td><td>Vous, avec <b>Actualiser</b></td><td>Tout seul</td></tr>
+      <tr><td>Le zip</td><td>Téléchargé, à déplacer</td><td>Déposé dans <code>C:\winbooks\Export</code></td></tr>
+      <tr><td>Importer dans Winbooks</td><td>Vous</td><td>Vous</td></tr>
+    </table>
+    <p>Pour changer : bouton Winbooks en haut, puis <b>Changer</b>.</p>
+    <h3 style="margin-top:28px">À la main</h3>
     <h4>1. Envoyer la société au site</h4>
     <ol>
-      <li>Cliquez sur <b>Choisir le dossier Winbooks</b> (écran d'accueil ou <b>Réglages</b>).</li>
+      <li>Choisissez <b>À la main</b> (écran d'accueil, ou <b>Réglages</b> puis <b>Ajouter une société</b>).</li>
       <li>Choisissez le dossier de la société, par exemple <code>C:\winbooks\Data\Dupont</code>. Le navigateur demande une confirmation : acceptez. Seules les tables utiles sont envoyées. Le site les efface après les avoir lues, et ne modifie rien dans Winbooks.</li>
       <li>La première fois, remplissez la fiche avec le comptable, choisissez les comptes qui manquent et cochez <b>Vérifié par le comptable</b>.</li>
     </ol>
@@ -246,6 +264,13 @@ dialog .f label,.copy label,.login label{color:var(--soft);font-size:13px}.copy 
     <h4>5. Remettre le site à jour</h4>
     <p>Après chaque import, et après tout encodage à la main dans Winbooks, cliquez sur <b>Actualiser</b> et choisissez le même dossier. Le site connaît alors les nouveaux comptes et les derniers numéros, et montre quelles factures sont bien arrivées.</p>
     <p class="check orange">À faire avant l'export suivant. Sinon, deux pièces pourraient recevoir le même numéro.</p>
+    <h3 style="margin-top:28px">Automatique</h3>
+    <ol>
+      <li>Choisissez <b>Automatique</b> et créez le code.</li>
+      <li>Sur le PC de Winbooks, installez Compta Winbooks, ouvrez-le et choisissez <b>Avec le site en ligne</b>. Collez l'adresse et le code.</li>
+      <li>Le site affiche les sociétés de ce PC : cliquez sur <b>Ajouter</b>.</li>
+      <li>Laissez le programme ouvert. Si le PC est éteint, vous pouvez contrôler des factures, mais l'export attend.</li>
+    </ol>
   </section>
   <section data-t="Questions fréquentes">
     <h3>Questions fréquentes</h3>
@@ -278,7 +303,7 @@ function h(tag,props={},...kids){const e=document.createElement(tag);for(const[k
 const eur=v=>v==null||v===""?"":Number(v).toLocaleString("fr-BE",{minimumFractionDigits:2,maximumFractionDigits:2});
 const dmy=v=>v?v.slice(0,10).split("-").reverse().join("/"):"";
 const many=(n,one,more)=>`${n} ${n>1?more:one}`;
-function toast(m,bad){const t=$("#toast");t.textContent=m;t.className=bad?"bad":"";t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,bad?9000:3500)}
+function toast(m,bad){const t=$("#toast");t.textContent=m;t.className=bad?"bad":"";t.hidden=false;if(t.showPopover){if(t.matches(":popover-open"))t.hidePopover();t.showPopover()}clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,bad?9000:3500)}
 async function api(path,body){const o={headers:{"x-compta":"1"}};if(body!==undefined){o.method="POST";if(body instanceof FormData)o.body=body;else{o.headers["content-type"]="application/json";o.body=JSON.stringify({...body,who:$("#who").value})}}
   const r=await fetch("/api/"+path,o).catch(()=>{throw Error("Le programme ne répond plus. Le relancer, puis recharger cette page.")});const j=await r.json().catch(()=>({error:"Réponse illisible"}));if(r.status===401&&!["login","setup"].includes(path)){S=await fetch("/api/session").then(x=>x.json());login()}if(!r.ok)throw Error(j.error||"Erreur "+r.status);return j}
 const safe=f=>async(...a)=>{try{return await f(...a)}catch(e){toast(e.message,true)}};
@@ -309,8 +334,10 @@ async function refresh(first){await loadMeta();if(!client())return welcome();$("
     h("small",{},d.status==="error"?"Fichier illisible":d.arrived?{oui:"Dans Winbooks",non:"Pas encore dans Winbooks",pris:"Numéro déjà pris dans Winbooks"}[d.arrived]:`${d.direction==="sale"?"Vente":"Achat"} ${d.number||"sans numéro"}`),h("small",{class:"num"},dmy(d.docdate)))].filter(Boolean)})
     :[h("p",{class:"empty"},"Aucune facture ici.")]))}
   if(first)docs.length?await open(docs[0].id):blank()}
-function welcome(){$("#panel").hidden=true;$("#view").replaceChildren(h("div",{class:"empty"},...(meta.server?[h("h2",{},"Cet ordinateur tient le serveur à jour"),h("p",{},"Laissez le programme ouvert. Le travail se fait à cette adresse :"),copyRow(meta.server),h("button",{onclick:()=>$("#cfg").click()},"Réglages")]
-  :S.admin?[h("h2",{},"Ajoutez votre société"),h("p",{},S.server?"Choisissez son dossier sur votre ordinateur, par exemple C:\\winbooks\\Data\\Dupont.":"Le programme la retrouve dans Winbooks. C'est à faire une seule fois."),S.server?h("button",{class:"main",onclick:addFolder},"Choisir le dossier Winbooks"):h("button",{class:"main",onclick:()=>$("#cfg").click()},"Ajouter ma société"),h("button",{onclick:()=>guide(S.server?6:5)},"Comment faire ?")]:[h("h2",{},"Aucune société"),h("p",{},"Le responsable doit d'abord ajouter une société dans Réglages.")])))}
+function welcome(){$("#panel").hidden=true;$("#view").replaceChildren(h("div",{class:"empty"},...(meta.server?[h("h2",{},"Cet ordinateur tient le site à jour"),h("p",{},"Laissez le programme ouvert. Le travail se fait à cette adresse :"),copyRow(meta.server),h("button",{onclick:()=>$("#cfg").click()},"Réglages")]
+  :S.admin?S.server?[h("h2",{},"Comment relier Winbooks au site ?"),ways(),h("button",{onclick:()=>guide(6)},"Voir le guide")]
+  :[h("h2",{},"Comment voulez-vous travailler ?"),choice(["Sur cet ordinateur","Tout se fait ici, avec le Winbooks de ce PC. Rien ne passe par un site.","Le plus simple pour une personne",()=>$("#cfg").click()],
+    ["Avec le site en ligne","Vous travaillez dans le navigateur. Ce programme tient le site à jour et y prend les exports.","Pour plusieurs personnes ou à distance",safe(async()=>{fold.srv=true;await settings();$("#dlg details").scrollIntoView()})]),h("button",{onclick:()=>guide(5)},"Voir le guide")]:[h("h2",{},"Aucune société"),h("p",{},"Le responsable doit d'abord ajouter une société dans Réglages.")])))}
 function blank(){cur=null;$("#panel").replaceChildren(h("p",{class:"empty"},"Choisissez une facture dans la liste."));
   const first=tab===TABS[0][0],ready=count("approved");$("#view").replaceChildren(!first?"":ready?h("div",{class:"empty"},h("h2",{},"Tout est contrôlé"),h("p",{},many(ready,"facture est prête","factures sont prêtes")+" pour Winbooks."),h("button",{class:"main",onclick:()=>$("#export").click()},"Exporter vers Winbooks"))
     :h("div",{class:"empty"},h("h2",{},"Ajoutez vos factures"),h("p",{},"Glissez les fichiers dans cette fenêtre, ou choisissez-les. XML Peppol, PDF, scans et photos."),h("button",{class:"main",onclick:()=>$("#files").click()},"Choisir des fichiers"),h("button",{onclick:()=>guide(0)},"Voir le guide")))}
@@ -379,24 +406,43 @@ function draw(){drawView();const p=$("#panel"),r=cur.result,f=cur.fields,ro=cur.
   p.replaceChildren(body,foot)}
 async function save(b){await api(`docs/${cur.id}/edit`,b);dirty=false;const y=$("#panel").scrollTop;cur=await api("docs/"+cur.id);draw();$("#panel").scrollTop=y;await refresh()}
 async function next(){const i=docs.findIndex(d=>d.id===cur.id);dirty=false;await refresh();docs.length?await open(docs[Math.min(Math.max(i,0),docs.length-1)].id):blank()}
-function dialog(title,content,ok,fn){const d=$("#dlg");if(d.dataset.login)return;d.close();d.replaceChildren(h("h3",{},title),...content,h("menu",{},h("button",{class:ok?"":"main",onclick:()=>d.close()},ok?"Annuler":"Fermer"),ok&&h("button",{class:"main",onclick:safe(async()=>{await fn();d.close()})},ok)));d.showModal()}
+function dialog(title,content,ok,fn){const d=$("#dlg");if(d.dataset.login)return;d.close();d.replaceChildren(h("h3",{},title),...content.filter(Boolean),h("menu",{},h("button",{class:ok?"":"main",onclick:()=>d.close()},ok?"Annuler":"Fermer"),ok&&h("button",{class:"main",onclick:safe(async()=>{await fn();d.close()})},ok)));d.showModal()}
 function askReject(){const i=h("input",{"aria-label":"Motif",placeholder:"Motif, par exemple : doublon du n° 24"});dialog("Rejeter cette facture ?",[h("p",{},"Elle ne sera pas comptabilisée. Vous pourrez la rouvrir."),i],"Rejeter",async()=>{await api(`docs/${cur.id}/reject`,{reason:i.value});toast("Facture rejetée");await next()});i.focus()}
 async function upload(files){if(!files.length||!client())return;const fd=new FormData();for(const f of files)fd.append("files",f);const r=await api("upload/"+client(),fd);toast([many(r.added,"facture ajoutée","factures ajoutées")+(r.already?`, ${many(r.already,"déjà présente","déjà présentes")}`:""),...r.refused].join(". "),r.refused.length>0);if(r.added&&tab!==TABS[0][0])await go(TABS[0][0]);else await refresh()}
 
 // ---- server mode: login. On one's own computer S.server is false and nothing of this appears
 let S={server:false,user:null,setup:false};
 const field=(label,props)=>{const i=h("input",props);return[h("label",{},label,i),i]};
-function login(){const d=$("#dlg");if(d.dataset.login)return;d.dataset.login="1";d.close();
-  const[ln,n]=field(S.setup?"Votre nom":"Nom ou e-mail",{autocomplete:"username",required:true}),[lp,p]=field(S.setup?"Mot de passe (10 caractères au moins)":"Mot de passe",{type:"password",autocomplete:S.setup?"new-password":"current-password",required:true}),[lc,c]=field("Code affiché sur le serveur",{autocomplete:"off",required:S.setup});
-  d.replaceChildren(h("form",{class:"login",onsubmit:safe(async e=>{e.preventDefault();await api(S.setup?"setup":"login",{name:n.value,password:p.value,code:c.value});delete d.dataset.login;d.close();await start()})},
-    h("img",{src:"/logo.svg",alt:"",width:"56"}),h("h3",{},S.setup?"Créer le compte du responsable":"Se connecter"),S.setup&&lc,ln,lp,h("button",{class:"main"},S.setup?"Créer le compte":"Se connecter")));d.showModal();(S.setup?c:n).focus()}
+function login(){const d=$("#dlg");if(d.dataset.login)return;d.dataset.login="1";d.close();G.close();document.body.classList.add("wait");$("#toast").hidden=true;
+  const[ln,n]=field(S.setup?"Nom ou e-mail":"E-mail ou nom",{autocomplete:"username",required:true}),[lp,p]=field("Mot de passe",{type:"password",autocomplete:S.setup?"new-password":"current-password",required:true}),[lc,c]=field("Code affiché sur le serveur",{autocomplete:"off",required:S.setup}),
+    err=h("p",{class:"check red",role:"alert",hidden:true}),b=h("button",{class:"main"},S.setup?"Créer le compte":"Se connecter");
+  d.className="page";d.replaceChildren(h("div",{class:"brand"},h("img",{src:"/logo.svg",alt:"",width:"64",height:"64"}),h("h1",{},"Compta Winbooks"),h("p",{},"Vos factures lues, vérifiées et prêtes pour Winbooks."),
+      h("ul",{},["Ajoutez vos factures","Contrôlez et validez","Importez dans Winbooks"].map((t,i)=>h("li",{},h("i",{},String(i+1)),t)))),
+    h("form",{class:"login",onsubmit:async e=>{e.preventDefault();err.hidden=true;b.disabled=true;try{await api(S.setup?"setup":"login",{name:n.value,password:p.value,code:c.value});delete d.dataset.login;d.className="";d.close();await start()}catch(x){err.textContent=x.message;err.hidden=false;p.select()}finally{b.disabled=false}}},
+      h("h2",{},S.setup?"Créer le premier compte":"Se connecter"),h("p",{},S.setup?"Cette personne pourra donner accès aux autres. Mot de passe : 10 caractères au moins.":"Entrez vos identifiants pour ouvrir vos dossiers."),S.setup&&lc,ln,lp,err,b));d.showModal();(S.setup?c:n).focus()}
 $("#dlg").addEventListener("cancel",e=>{if(e.target.dataset.login)e.preventDefault()});
 $("#out").onclick=safe(async()=>{await api("logout",{});location.reload()});
-async function start(){S=await api("session");if(S.server&&!S.user)return login();if(S.server)$("#toast").hidden=true;const admin=!S.server||S.user.admin;
+async function start(){S=await api("session");if(S.server&&!S.user)return login();const admin=!S.server||S.user.admin;document.body.classList.remove("wait");
   if(S.server){$("#who").value=S.user.name;$("#who").closest("label").hidden=true;$("#out").hidden=false;$("#out").textContent="Déconnexion : "+S.user.name}
   $("#cfg").hidden=!admin;S.admin=admin;await refresh(true);if(S.server){links[3].hidden=links[5].hidden=true;G.querySelector(".menu h3").after(links[6])}if(!localStorage.guide)guide(S.server?6:0)}
 
 // ---- settings: companies, AI key, people, connection between the Winbooks computer and a server
+const choice=(...c)=>h("div",{class:"choice"},c.map(([title,text,note,fn])=>h("button",{onclick:fn},h("b",{},title),h("span",{},text),h("small",{},note))));
+const byHand=()=>["À la main","Vous envoyez le dossier Winbooks depuis le navigateur, et vous importez le zip téléchargé.","Rien à installer",()=>addFolder()];
+// website: how it exchanges with Winbooks. id = a company already here, whose way is being changed
+const ways=id=>choice(id?["À la main",byHand()[1],"Rien à installer",safe(async()=>{await sendFolder();$("#dlg").close()})]:byHand(),
+  ["Automatique","Un petit programme sur le PC de Winbooks tient le site à jour et y dépose les exports.","À installer une fois sur ce PC",safe(()=>auto(id))]);
+function choose(id){dialog("Comment relier Winbooks au site ?",[ways(id),h("p",{},h("small",{},"Vous pourrez changer à tout moment, société par société."))])}
+async function auto(id){const st=h("div",{}),code=h("div",{}),g=await api("settings");let was;
+  const link=safe(async e=>{e.target.disabled=true;try{await api("winbooks/"+id,{folder:""});$("#dlg").close();await refresh();toast("Lien automatique actif")}finally{e.target.disabled=false}});
+  const add=c=>safe(async e=>{e.target.disabled=true;e.target.textContent="Lecture...";try{const r=await api("companies",c);localStorage.client=r.id;await loadMeta();$("#client").value=r.id;await refresh(true);await company(r.id)}finally{e.target.disabled=false;e.target.textContent="Ajouter"}});
+  const look=async()=>{const at=(await api("settings")).agent.at,on=!!at&&Date.now()/1000-at<60,found=on&&!id?(await api("companies")).filter(c=>c.remote):[],now=JSON.stringify([on,found]);if(now===was)return;was=now;
+    st.replaceChildren(h("p",{class:"check "+(on?"green":"orange")},on?"Le PC de Winbooks est relié.":at?`Le PC de Winbooks ne répond plus. Dernier contact ${ago(at)}.`:"En attente du PC de Winbooks... Cette page se met à jour toute seule."),
+      ...(on?id?[h("button",{class:"main",onclick:link},"Activer pour cette société")]:found.length?found.map(c=>row(c.name,h("button",{class:"main",onclick:add(c)},"Ajouter"))):[h("p",{},"Toutes les sociétés trouvées sur ce PC sont déjà sur le site.")]:[]))};
+  code.append(h("button",{onclick:safe(async()=>{if(g.agent.code&&!confirm("Créer un nouveau code ? L'ancien ne marchera plus."))return;const r=await api("connector",{});code.replaceChildren(copyRow(r.url),copyRow(r.code),h("small",{},"Ce code n'est montré qu'une fois."))})},g.agent.code?"Créer un nouveau code":"Créer le code"));
+  dialog("Lien automatique",[h("ol",{},h("li",{},"Sur le PC où se trouve Winbooks, installez Compta Winbooks. ",h("a",{href:"https://github.com/ayouubmzariiii/compta-winbooks/releases/latest",target:"_blank",rel:"noopener"},"Télécharger")),
+    h("li",{},"Ouvrez-le et choisissez « Avec le site en ligne »."),h("li",{},"Collez-y cette adresse et ce code :",code),h("li",{},"Laissez ce programme ouvert, il reste près de l'horloge.")),st]);
+  await look();const t=setInterval(()=>st.isConnected&&$("#dlg").open?look().catch(()=>{}):clearInterval(t),3000)}
 const H4=t=>h("h4",{},t);
 const ago=t=>{const s=Math.round(Date.now()/1000-t);return s<60?"il y a quelques secondes":s<3600?`il y a ${Math.round(s/60)} min`:`il y a ${Math.round(s/3600)} h`};
 const row=(text,...b)=>h("div",{class:"row"},h("span",{},text),...b);
@@ -406,19 +452,17 @@ async function settings(){const[g,found]=await Promise.all([api("settings"),api(
   const[lf,f]=field("La société n'est pas dans la liste ? Son dossier Winbooks",{placeholder:"C:\\winbooks\\Data\\Dupont"});
   const add=(folder,remote)=>safe(async e=>{e.target.disabled=true;e.target.textContent="Lecture...";try{const r=await api("companies",{folder,remote});localStorage.client=r.id;await loadMeta();$("#client").value=r.id;await refresh(true);await company(r.id)}catch(x){await settings();throw x}});
   const out=[H4("Sociétés"),...meta.clients.map(c=>row(c.name,h("button",{onclick:safe(()=>company(c.id))},"Régler"))),
-    ...found.map(c=>row(c.name+(c.remote?" (ordinateur Winbooks)":""),h("button",{class:"main",onclick:add(c.folder,c.remote)},"Ajouter"))),S.server?h("div",{},h("p",{},"Ajoutez une société en choisissant son dossier Winbooks sur votre ordinateur. Rien à installer."),h("button",{class:"main",onclick:addFolder},"Choisir le dossier Winbooks"),h("button",{style:"margin-left:8px",onclick:()=>{$("#dlg").close();guide(6)}},"Comment faire ?")):h("div",{class:"copy"},lf,h("button",{onclick:e=>add(f.value,false)(e)},"Ajouter")),
+    ...(S.server?[]:found).map(c=>row(c.name+"",h("button",{class:"main",onclick:add(c.folder,c.remote)},"Ajouter"))),S.server?h("p",{},h("button",{class:"main",onclick:()=>choose()},"Ajouter une société")):h("div",{class:"copy"},lf,h("button",{onclick:e=>add(f.value,false)(e)},"Ajouter")),
     H4("Lecture des PDF et scans par IA"),h("p",{},"Seuls des modèles gratuits sont utilisés. La clé est gratuite sur openrouter.ai. Sans clé, tout est lu par le programme lui-même, avec plus de points à vérifier."),
     h("div",{class:"copy"},lk,h("button",{onclick:safe(async()=>{await api("settings",{ai_key:k.value});toast("Clé enregistrée");await again()})},"Enregistrer"))];
   if(g.users){const[ln,n]=field("Nom",{autocomplete:"off"}),[lp,p]=field("Mot de passe",{type:"password",autocomplete:"new-password"}),a=h("input",{type:"checkbox"});
     out.push(H4("Personnes"),...g.users.map(u=>row(u.name+(u.admin?" (responsable)":""),u.name!==S.user.name&&h("button",{class:"danger",onclick:safe(async()=>{if(confirm(`Retirer l'accès de ${u.name} ?`)){await api("users",{remove:u.name});await again()}})},"Retirer"))),
       h("div",{class:"f"},ln,lp),h("div",{class:"row"},h("label",{class:"tick"},a,"Responsable : peut changer les réglages"),h("button",{onclick:safe(async()=>{await api("users",{name:n.value,password:p.value,admin:a.checked});toast("Accès enregistré");await again()})},"Donner accès")),
       h("p",{},h("small",{},"Le même nom avec un nouveau mot de passe remplace l'ancien. Chaque personne voit toutes les sociétés.")),
-      part("auto","Facultatif : lien automatique avec le PC de Winbooks",false,h("p",{class:"check "+(g.agent.at&&Date.now()/1000-g.agent.at<60?"green":"orange")},g.agent.at?`Dernier contact ${ago(g.agent.at)}.`:"Pas encore relié."),
-      h("ol",{},h("li",{},"Installez Compta Winbooks sur l'ordinateur où se trouve Winbooks."),h("li",{},"Là-bas, ouvrez Réglages, « Envoyer ce Winbooks vers le site en ligne », et écrivez l'adresse et le code ci-dessous.")),
-      h("button",{onclick:safe(async e=>{if(g.agent.code&&!confirm("Créer un nouveau code ? L'ancien ne marchera plus."))return;const r=await api("connector",{});e.target.replaceWith(copyRow(r.url),copyRow(r.code),h("small",{},"Ce code n'est montré qu'une fois."))})},g.agent.code?"Nouveau code":"Créer le code")))}
+      H4("Lien automatique avec Winbooks"),row(g.agent.at?`Dernier contact du PC de Winbooks : ${ago(g.agent.at)}`:"Aucun PC relié. Facultatif.",h("button",{onclick:safe(()=>auto())},g.agent.at?"Voir":"Configurer")))}
   else{const[lu,u]=field("Adresse du site",{value:"https://miwa.ink"}),[lc,c]=field("Code",{type:"password",autocomplete:"off"}),[ld,d]=field("Dossier des sociétés, si ce n'est pas C:\\winbooks\\Data",{placeholder:"facultatif"}),w=g.connector;
-    out.push(part("srv","Envoyer ce Winbooks vers le site en ligne",!!w,...(w?[h("p",{class:"check "+(w.error?"red":"green")},w.error||`Relié à ${w.url}. Dernier contact ${w.ok?ago(w.ok):"en cours"}.`),h("p",{},"Laissez ce programme ouvert : il tient le serveur à jour et dépose les exports dans C:\\winbooks\\Export."),h("button",{onclick:safe(async()=>{await api("connector",{remove:true});await again()})},"Ne plus relier")]
-      :[h("p",{},"Le site en ligne ne peut pas voir le Winbooks de cet ordinateur. Ce programme fait le lien. Pour obtenir le code : ouvrez le site, Réglages, « Créer le code »."),h("div",{class:"f"},lu,lc),h("div",{class:"f",style:"grid-template-columns:1fr"},ld),h("p",{},h("button",{onclick:safe(async()=>{await api("connector",{url:u.value,code:c.value,folder:d.value});toast("Relié au serveur");await again()})},"Relier"))])))}
+    out.push(part("srv","Travailler avec le site en ligne",!!w,...(w?[h("p",{class:"check "+(w.error?"red":"green")},w.error||`Relié à ${w.url}. Dernier contact ${w.ok?ago(w.ok):"en cours"}.`),h("p",{},"Laissez ce programme ouvert : il tient le site à jour et dépose les exports dans C:\\winbooks\\Export."),h("button",{onclick:safe(async()=>{await api("connector",{remove:true});await again()})},"Ne plus relier")]
+      :[h("p",{},"Le site en ligne ne peut pas voir le Winbooks de cet ordinateur. Ce programme fait le lien. Pour obtenir le code : ouvrez le site, Réglages, Lien automatique, « Créer le code »."),h("div",{class:"f"},lu,lc),h("div",{class:"f",style:"grid-template-columns:1fr"},ld),h("p",{},h("button",{onclick:safe(async()=>{await api("connector",{url:u.value,code:c.value,folder:d.value});toast("Relié au site");await again()})},"Relier"))])))}
   dialog("Réglages",out)}
 async function company(id){const c=await api("company/"+id);
   const[la,a]=field("Activité, en quelques mots",{value:c.activity||"",placeholder:"par exemple : menuiserie"}),[lv,v]=field("TVA déductible sur les voitures, en % (50 au plus)",{value:c.car_vat_pct??"",inputMode:"numeric"}),[ld,d]=field("Dernier jour de la dernière période clôturée",{type:"date",value:c.closed_until||""}),
@@ -454,11 +498,11 @@ let over;addEventListener("dragover",e=>{if(![...e.dataTransfer.types].includes(
 addEventListener("drop",safe(async e=>{if(!e.dataTransfer.files.length)return;e.preventDefault();document.body.classList.remove("drop");await upload([...e.dataTransfer.files])}));
 $("#export").onclick=()=>{const n=count("approved");
   if(!n)return toast("Aucune facture prête : validez d'abord une facture à l'étape 2.",true);if(!needName())return;
-  dialog("Exporter vers Winbooks",[meta.winbooks[client()].waiting.length?h("p",{class:"check orange"},"Un export précédent n'est pas encore dans Winbooks. Importez-le d'abord, ou annulez-le avec le bouton Winbooks en haut."):"",h("p",{},`${many(n,"facture validée va","factures validées vont")} recevoir un numéro définitif. Ensuite, vous ne pourrez plus les modifier ici.`),meta.winbooks[client()].by_hand?h("p",{class:"check orange"},`Winbooks a été lu le ${new Date(meta.winbooks[client()].at).toLocaleString("fr-BE",{dateStyle:"short",timeStyle:"short"})}. Si vous avez encodé ou importé dans Winbooks depuis, annulez et cliquez d'abord sur Actualiser : sinon les numéros seront faux.`):""],"Exporter",async()=>{const r=await api("export/"+client(),{}),dl=zipLink(r.batch,S.server?"Télécharger à nouveau":"Télécharger le zip");if(S.server)dl.click();await refresh(true);
-    setTimeout(()=>dialog("C'est prêt pour Winbooks",r.zip?[S.server?h("p",{},"Le zip est dans vos téléchargements : ",h("code",{},r.zip)):copyRow(r.zip),r.placed?h("p",{class:"check green"},"Le fichier est déjà là où Winbooks le cherche : C:\\winbooks\\Export."):"",h("p",{},dl),h("ol",{},!r.placed&&h("li",{},"Mettez ce fichier dans ",h("code",{},"C:\\winbooks\\Export"),", sur l'ordinateur où se trouve Winbooks."),h("li",{},"Dans Winbooks, ouvrez la société et le bon exercice, puis faites un Backup."),h("li",{},"Menu Dossier, Importer : choisissez le fichier."),h("li",{},"Cliquez sur Tester. Si la liste reste vide, cliquez sur Importer.")),
+  dialog("Exporter vers Winbooks",[meta.winbooks[client()].waiting.length?h("p",{class:"check orange"},"Un export précédent n'est pas encore dans Winbooks. Importez-le d'abord, ou annulez-le avec le bouton Winbooks en haut."):"",h("p",{},`${many(n,"facture validée va","factures validées vont")} recevoir un numéro définitif. Ensuite, vous ne pourrez plus les modifier ici.`),meta.winbooks[client()].by_hand?h("p",{class:"check orange"},`Winbooks a été lu le ${new Date(meta.winbooks[client()].at).toLocaleString("fr-BE",{dateStyle:"short",timeStyle:"short"})}. Si vous avez encodé ou importé dans Winbooks depuis, annulez et cliquez d'abord sur Actualiser : sinon les numéros seront faux.`):""],"Exporter",async()=>{const r=await api("export/"+client(),{}),dl=zipLink(r.batch,S.server&&!r.placed?"Télécharger à nouveau":"Télécharger le zip");if(S.server&&!r.placed)dl.click();await refresh(true);
+    setTimeout(()=>dialog("C'est prêt pour Winbooks",r.zip?[S.server&&r.placed?"":S.server?h("p",{},"Le zip est dans vos téléchargements : ",h("code",{},r.zip)):copyRow(r.zip),r.placed?h("p",{class:"check green"},"Le fichier est déjà là où Winbooks le cherche : C:\\winbooks\\Export."):"",h("p",{},dl),h("ol",{},!r.placed&&h("li",{},"Mettez ce fichier dans ",h("code",{},"C:\\winbooks\\Export"),", sur l'ordinateur où se trouve Winbooks."),h("li",{},"Dans Winbooks, ouvrez la société et le bon exercice, puis faites un Backup."),h("li",{},"Menu Dossier, Importer : choisissez le fichier."),h("li",{},"Cliquez sur Tester. Si la liste reste vide, cliquez sur Importer.")),
       h("p",{class:"check orange"},"Winbooks affiche un message ? Ne choisissez rien avant d'avoir lu le guide."),h("button",{onclick:()=>{$("#dlg").close();guide(2)}},"Voir les messages de Winbooks")]
       :[h("p",{},"Cette société n'a pas de zip pour le menu Importer. Utilisez les fichiers ACT.TXT et CSF.TXT."),S.server?h("p",{},dl):copyRow(r.folder),h("p",{},"Dans WBLinkInterface : choisir ce dossier, lancer d'abord Test, puis Import si aucun avertissement n'apparaît.")]),50)})};
-$("#wb").onclick=safe(async()=>{const id=client();if(S.server&&!meta.winbooks[id].folder)return void await sendFolder();let w=await api("link/"+id);const at=t=>new Date(t).toLocaleString("fr-BE",{dateStyle:"short",timeStyle:"short"});
+$("#wb").onclick=safe(async()=>{const id=client();if(S.server&&!meta.winbooks[id].folder)return S.admin?choose(id):void await sendFolder();let w=await api("link/"+id);const at=t=>new Date(t).toLocaleString("fr-BE",{dateStyle:"short",timeStyle:"short"});
   const box=h("div",{}),i=h("input",{"aria-label":"Dossier de la société dans Winbooks",value:w.folder||w.guess||"",placeholder:"C:\\winbooks\\Data\\Dupont"});
   const read=h("button",{class:"main",onclick:safe(async()=>{read.disabled=true;read.textContent="Lecture...";try{w=await api("winbooks/"+id,{folder:i.value});toast("Winbooks est lu")}finally{read.disabled=false;show();await refresh()}})});
   const show=()=>{read.textContent=w.folder?"Lire maintenant":"Relier";box.replaceChildren(...[w.error&&h("p",{class:"check red"},w.error+(w.at?` Dernière lecture réussie : ${at(w.at)}.`:"")),
@@ -466,12 +510,12 @@ $("#wb").onclick=safe(async()=>{const id=client();if(S.server&&!meta.winbooks[id
       :h("p",{},w.guess?"Cette société a été trouvée dans Winbooks. Cliquez sur Relier.":"Indiquez le dossier de cette société dans Winbooks."),
     ...w.waiting.map(e=>h("div",{class:"check orange"},h("span",{},e.taken?`Export ${e.batch} : ses numéros sont déjà pris dans Winbooks par d'autres pièces. Ne l'importez pas, annulez-le.`:`Export ${e.batch} : ${many(e.n,"facture","factures")} pas encore dans Winbooks.`,
       e.batch===w.last&&h("small",{},h("button",{onclick:safe(async()=>{if(!needName()||!confirm("Annuler cet export ? Les factures reviennent dans « Validées ». Son zip ne devra plus être importé."))return;await api("cancel/"+id,{batch:e.batch});w=await api("link/"+id);show();await refresh(tab!==TABS[0][0]);toast("Export annulé")})},"Annuler cet export")))))].filter(Boolean))};
-  show();dialog("Winbooks",[box,h("h2",{style:"font-size:15px;margin:18px 0 6px"},w.by_hand?"Vous avez travaillé dans Winbooks depuis ?":w.remote?"Dossier, sur l'ordinateur où se trouve Winbooks":"Dossier de la société"),w.by_hand?h("p",{},h("button",{class:"main",onclick:safe(async()=>{await sendFolder();$("#dlg").close()})},"Envoyer les fichiers actuels"),h("button",{style:"margin-left:8px",onclick:()=>{$("#dlg").close();guide(6)}},"Comment faire ?")):S.admin&&h("div",{class:"copy"},i,read),h("p",{},h("small",{},"Winbooks est seulement lu, jamais modifié. "+(w.by_hand?"Le site garde ce qu'il a lu jusqu'au prochain envoi.":"La lecture se refait toute seule après chaque changement dans Winbooks et avant chaque export.")))])});
+  show();dialog("Winbooks",[S.server&&row("Échange : "+(w.by_hand?"à la main":w.remote?"automatique":"dossier du serveur"),S.admin&&h("button",{onclick:()=>choose(id)},"Changer")),box,(w.by_hand||!S.server)&&h("h2",{style:"font-size:15px;margin:18px 0 6px"},w.by_hand?"Vous avez travaillé dans Winbooks depuis ?":w.remote?"Dossier, sur l'ordinateur où se trouve Winbooks":"Dossier de la société"),w.by_hand?h("p",{},h("button",{class:"main",onclick:safe(async()=>{await sendFolder();$("#dlg").close()})},"Envoyer les fichiers actuels"),h("button",{style:"margin-left:8px",onclick:()=>{$("#dlg").close();guide(6)}},"Comment faire ?")):S.admin&&!S.server&&h("div",{class:"copy"},i,read),h("p",{},h("small",{},"Winbooks est seulement lu, jamais modifié. "+(w.by_hand?"Le site garde ce qu'il a lu jusqu'au prochain envoi.":"La lecture se refait toute seule après chaque changement dans Winbooks et avant chaque export.")))])});
 $("#vat").onclick=()=>{const y=new Date(),a=h("input",{type:"date",value:`${y.getFullYear()}-01-01`}),b=h("input",{type:"date",value:`${y.getFullYear()}-12-31`}),o=h("div",{});
   const show=safe(async()=>{const r=await api(`grids/${client()}?start=${a.value}&end=${b.value}`);o.replaceChildren(r.waiting?h("p",{class:"check orange"},many(r.waiting,"facture encore à valider","factures encore à valider")+" : total provisoire."):"",h("table",{},Object.entries(r.grids).map(([k,v])=>h("tr",{},h("td",{},"Grille "+k),h("td",{class:"num"},eur(v))))),Object.keys(r.grids).length?"":h("p",{},"Aucune facture validée sur cette période."))});
   a.onchange=b.onchange=show;dialog("Grilles TVA",[h("p",{},"À comparer avec la déclaration préparée par Winbooks. Rien n'est envoyé."),h("div",{class:"f"},h("label",{},"Du",a),h("label",{},"Au",b)),o]);show()};
 onbeforeunload=e=>{if(dirty)e.preventDefault()};
-safe(start)();
+safe(()=>start().catch(e=>{document.body.classList.remove("wait");throw e}))();
 setInterval(()=>{if(!dirty&&!$("#dlg").open&&!document.hidden)safe(()=>refresh(!cur&&docs.length===0))()},4000);
 </script>
 </body>

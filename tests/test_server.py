@@ -175,3 +175,13 @@ def test_winbooks_files_sent_from_the_browser(server, folder, tmp_path, monkeypa
     assert "Envoyer d'abord" in server.post("/api/cancel/" + cid, json={"batch": out["batch"]}).json()["error"]
     send(server)
     assert server.post("/api/cancel/" + cid, json={"batch": out["batch"]}).status_code == 200
+
+    # the same company then becomes automatic, and can go back
+    assert "pas été trouvée" in server.post("/api/winbooks/" + cid, json={"folder": ""}).json()["error"]
+    office = web(authorization="Bearer " + server.post("/api/connector", json={}).json()["code"])
+    agent.once(office, [folder])
+    t = threading.Thread(target=lambda: [agent.once(office, [folder]) or threading.Event().wait(0.2) for _ in range(15)])
+    t.start()
+    assert not server.post("/api/winbooks/" + cid, json={"folder": ""}).json()["by_hand"]
+    t.join()
+    assert send(bob).status_code == 200 and server.get("/api/link/" + cid).json()["by_hand"]

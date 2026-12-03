@@ -378,6 +378,8 @@ def winbooks_link(client: str, body: dict = Depends(signed)):
         with store.tx() as db:
             db.execute("INSERT INTO winbooks(client,folder,remote) VALUES(?,?,1) ON CONFLICT(client) DO UPDATE SET folder=excluded.folder, remote=1, stamp=NULL", (client, far["folder"]))
         sync.refresh(store, client)
+    elif URL and not folder:
+        raise pipeline.Refused("Cette société n'a pas été trouvée sur le PC relié. Vérifier que Compta Winbooks y est ouvert et que la société est dans C:\\winbooks\\Data.")
     elif not Path(folder).is_absolute():
         raise pipeline.Refused("Indiquer le chemin complet du dossier, par exemple C:\\winbooks\\Data\\Dupont.")
     else:

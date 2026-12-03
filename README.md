@@ -15,6 +15,14 @@ Design and rules: [docs/PLAN.md](docs/PLAN.md). Legal and technical sources: `do
 
 The full guide, in French, is in the program (button **Guide**).
 
+## Three ways to use it
+
+1. **On one computer**: the Windows program, next to Winbooks.
+2. **Website, by hand**: send the Winbooks folder from the browser, download the zip. Nothing to install.
+3. **Website + Windows program**: the program on the Winbooks computer keeps the website up to date and brings the exports back.
+
+The program and the website both ask which one at the start. On the website it can be changed per company.
+
 ## Install on a Windows computer
 
 Download `ComptaWinbooks-Installer.exe` from the [releases](../../releases/latest) and open it. No administrator rights needed. It adds the program to the Start menu, with an icon on the desktop and a start with Windows if you tick them. Close the window and it keeps running next to the clock, to follow Winbooks; **Quitter** is in that icon's menu.
@@ -53,7 +61,7 @@ Plain http is refused for an address on the internet: passwords would be readabl
 
 **Nothing to install on the Winbooks computer:** on the website, *Choisir le dossier Winbooks* sends the tables of one company (read, then deleted from the server), the export downloads its zip, and **Actualiser** sends the tables again after each import. The steps are in the website's guide.
 
-**Or automatically.** Install the Windows program on the computer that has Winbooks, then Réglages, *Envoyer ce Winbooks vers le site en ligne*, with the address and the code made on the server. It calls the server every four seconds (no port to open in the office), sends what changed in Winbooks, and puts the exports in `C:\winbooks\Export`. If that computer is off, checking goes on but exporting waits, because the last numbers could be old.
+**Or automatically.** Install the Windows program on the computer that has Winbooks, then Réglages, *Avec le site en ligne*, with the address and the code made on the server. It calls the server every four seconds (no port to open in the office), sends what changed in Winbooks, and puts the exports in `C:\winbooks\Export`. If that computer is off, checking goes on but exporting waits, because the last numbers could be old.
 
 What goes to the server: account numbers and names, supplier and customer cards with their bank accounts, last numbers, and number, date, total and comment of the invoices already booked. Not the bank journal, balances or ledger. Every person with access sees every company. Back up the `data` volume.
 
