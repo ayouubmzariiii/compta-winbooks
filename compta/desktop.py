@@ -59,9 +59,11 @@ def main():
     import pystray
     from PIL import Image
 
+    from . import agent
     from .app import app, server
     icon = pystray.Icon("compta", Image.open(Path(__file__).with_name("logo.ico")), "Compta Winbooks",
                         pystray.Menu(pystray.MenuItem("Ouvrir", window, default=True), pystray.MenuItem("Quitter", lambda icon, _: icon.stop())))
+    agent.told = lambda text: icon.notify(text, "Compta Winbooks")
     app.post("/api/quit")(lambda: threading.Timer(0.3, icon.stop).start())
     web = server()
     threading.Thread(target=web.run, daemon=True).start()

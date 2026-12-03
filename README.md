@@ -33,6 +33,8 @@ The installer is not signed, so Windows may say that it protected your computer:
 
 Then everything is on screen: **Réglages** adds the company found in Winbooks, and takes the free OpenRouter key. Data is in `%LOCALAPPDATA%\Compta Winbooks`; removing the program leaves it there.
 
+When a newer release is on GitHub, the program shows **Mettre à jour** (or Réglages, Version): it downloads the installer, checks it against the SHA-256 that GitHub announces, closes, installs and opens again. Versions up to 1.0.3 do not have this button: install the next one by hand, once.
+
 A new version: push a tag (`v1.0.1`). GitHub builds the installer, installs it on a clean Windows, reads a PDF and a scan with it, and publishes it.
 
 ## On a server, for several people
@@ -63,7 +65,7 @@ Plain http is refused for an address on the internet: passwords would be readabl
 
 **Nothing to install on the Winbooks computer:** on the website, *Choisir le dossier Winbooks* sends the tables of one company (read, then deleted from the server), the export downloads its zip, and **Actualiser** sends the tables again after each import. The steps are in the website's guide.
 
-**Or automatically.** Install the Windows program on the computer that has Winbooks, then Réglages, *Avec le site en ligne*, with the address and the code made on the server. It calls the server every four seconds (no port to open in the office), sends what changed in Winbooks, and puts the exports in `C:\winbooks\Export`. If that computer is off, checking goes on but exporting waits, because the last numbers could be old.
+**Or automatically.** Install the Windows program on the computer that has Winbooks, then Réglages, *Travailler avec le site en ligne*, and sign in with the account of a person in charge of the website (or use a code made there). It calls the server every four seconds (no port to open in the office), sends what changed in Winbooks, and puts the exports in `C:\winbooks\Export`; **Exports du site** in the program lists them, shows which are imported, and can cancel the last one. If that computer is off, checking goes on but exporting waits, because the last numbers could be old.
 
 What goes to the server: account numbers and names, supplier and customer cards with their bank accounts, last numbers, and number, date, total and comment of the invoices already booked. Not the bank journal, balances or ledger. Every person with access sees every company. Back up the `data` volume.
 

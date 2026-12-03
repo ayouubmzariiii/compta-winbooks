@@ -100,10 +100,22 @@ def read(copy: Path, client: dict) -> dict:
             "cards": new["suppliers"], "refs": refs, "booked": [[*b[:5], abs(b[5]), b[6]] for b in booked.values()], "zip": pack}
 
 
-def deliver(put: list, drop: list, fetch):
-    """Exports waiting for Winbooks are placed where its import menu looks; those imported or cancelled are removed, so they cannot be imported twice."""
-    if not EXPORT.is_dir():
-        return
+def export_folder(folders=()) -> Path | None:
+    """Where the import menu of this Winbooks looks: next to its Data folder. None: no Winbooks here."""
+    for base in (b for f in folders for b in list(Path(f).parents)[:2]):  # given: the Data folder, or one company in it
+        if (base / "Export").is_dir():
+            return base / "Export"
+    if not EXPORT.is_dir() and USUAL.is_dir():
+        EXPORT.mkdir(exist_ok=True)
+    return EXPORT if EXPORT.is_dir() else None
+
+
+def deliver(put: list, drop: list, fetch, folder: Path | None = None) -> list[str]:
+    """Exports waiting for Winbooks are placed where its import menu looks; those imported or cancelled are removed, so they cannot be imported twice.
+    Returns the names that are in place."""
+    EXPORT = folder or export_folder()
+    if not EXPORT:
+        return []
     for name in filter(ZIPNAME.fullmatch, drop):
         try:
             (EXPORT / name).unlink(missing_ok=True)
@@ -114,6 +126,7 @@ def deliver(put: list, drop: list, fetch):
             tmp = EXPORT / (name + ".tmp")
             tmp.write_bytes(fetch(name))
             tmp.replace(EXPORT / name)
+    return [n for n in put if ZIPNAME.fullmatch(n) and (EXPORT / n).exists()]
 
 
 # ---------------------------------------------------------------- on the computer where the program is
@@ -266,7 +279,7 @@ def exports(store: Store, client_id: str) -> list[dict]:
 def zips(store: Store, remote: bool) -> dict:
     """{put: {name: path} waiting for Winbooks, drop: [names] imported or cancelled}"""
     put, drop = {}, []
-    for w in store.rows("SELECT client FROM winbooks WHERE remote=? AND data IS NOT NULL AND error IS NULL", int(remote)):
+    for w in store.rows("SELECT client FROM winbooks WHERE (remote>0)=? AND data IS NOT NULL AND error IS NULL", int(remote)):
         cid = w["client"]
         for e in exports(store, cid)[:30]:
             for p in (store.data / "exports" / cid / e["batch"]).glob("*.zip"):
@@ -276,6 +289,17 @@ def zips(store: Store, remote: bool) -> dict:
                     put[p.name] = p
         drop += [p.name for p in (store.data / "exports_annules" / cid).glob("*/*.zip")]
     return {"put": put, "drop": drop}
+
+
+def overview(store: Store) -> list[dict]:
+    """The last exports of every company, for the program on the Winbooks computer."""
+    out, clients = [], store.clients()
+    for w in store.rows("SELECT client FROM winbooks WHERE remote>0"):
+        for i, e in enumerate(exports(store, w["client"])[:5] if w["client"] in clients else []):
+            if p := next((store.data / "exports" / w["client"] / e["batch"]).glob("*.zip"), None):
+                out.append({"name": p.name, "client": w["client"], "company": clients[w["client"]]["name"], "batch": e["batch"], "n": e["n"], "last": i == 0,
+                            "state": "imported" if e["arrived"] else "taken" if e["taken"] else "waiting"})
+    return sorted(out, key=lambda e: e["batch"], reverse=True)
 
 
 def cancel(store: Store, client_id: str, batch: str, who: str):

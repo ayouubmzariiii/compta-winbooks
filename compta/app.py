@@ -28,7 +28,7 @@ import uvicorn
 from fastapi import Depends, FastAPI, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 
-from . import agent, auth, llm, pipeline, sync
+from . import agent, auth, llm, pipeline, sync, update
 from .engine import C, PURCHASE
 from .read import MAX_BYTES, ReadError, pages, parse_ubl
 from .store import DATA, Store
@@ -184,6 +184,13 @@ def connector(body: dict = Depends(signed)):
         return settings()
     cfg = {"url": agent.safe_url(str(body.get("url") or "")), "code": str(body.get("code") or "").strip(), "folders": [str(body["folder"]).strip().strip('"')] if body.get("folder") else []}
     try:
+        if not cfg["code"]:
+            if not (body.get("name") and body.get("password")):
+                raise pipeline.Refused("Écrivez votre nom ou e-mail et votre mot de passe du site.")
+            try:
+                cfg["code"] = agent.sign_in(cfg["url"], str(body["name"]), str(body["password"]), bool(body.get("replace")))
+            except agent.Linked as e:
+                return {"replace": str(e)}
         with agent.client(cfg) as c:
             agent.once(c, cfg["folders"])
     except agent.httpx.HTTPError as e:
@@ -193,7 +200,7 @@ def connector(body: dict = Depends(signed)):
     return settings()
 
 
-remote = {"at": None, "list": []}  # what the connector sees on the Winbooks computer
+remote = {"at": None, "list": []}  # what the connector sees on the Winbooks computer, and "placed": the exports it put in Winbooks' folder
 drafts: dict[str, str | None] = {}  # folder asked from it -> None while waiting, then the client id or "!reason"
 
 
@@ -291,7 +298,7 @@ def set_company(client: str, body: dict = Depends(signed)):
 @app.post("/api/agent")
 def agent_poll(body: dict = Depends(signed)):
     found = {c["folder"]: c for c in body.get("companies") or []}
-    remote.update(at=time.time(), list=list(found.values()))
+    remote.update(at=time.time(), list=list(found.values()), version=body.get("version"))
     read, clients = [], store.clients()
     for w in store.rows("SELECT * FROM winbooks WHERE remote=1"):
         c, cl = found.get(w["folder"]), clients.get(w["client"])
@@ -306,7 +313,35 @@ def agent_poll(body: dict = Depends(signed)):
             with store.tx() as db:
                 db.execute("UPDATE winbooks SET seen=? WHERE client=?", (time.time(), cl["id"]))
     z = sync.zips(store, True)
-    return {"read": read, "draft": [f for f, v in drafts.items() if v is None], "put": list(z["put"]), "drop": z["drop"]}
+    return {"read": read, "draft": [f for f, v in drafts.items() if v is None], "put": list(z["put"]), "drop": z["drop"], "exports": sync.overview(store), "placed": remote.get("placed") or []}
+
+
+@app.post("/api/agent/placed")
+def agent_placed(body: dict = Depends(signed)):
+    remote["placed"] = [str(n) for n in body.get("names") or []]
+    return {}
+
+
+@app.post("/api/agent/cancel")
+def agent_cancel(body: dict = Depends(signed)):
+    """Asked in the program on the Winbooks computer."""
+    if not (sync.state(store, str(body.get("client"))) or {}).get("remote"):
+        raise pipeline.Refused("Dossier inconnu")
+    sync.cancel(store, str(body["client"]), str(body.get("batch")), body.get("who"))
+    return {}
+
+
+def brought(name: str, remote_kind: int) -> bool:
+    """Waits a moment until the connector says that this export is in Winbooks' folder."""
+    if not remote.get("version"):  # an older program: it brings the file, but does not say so
+        return remote_kind == 1
+    for _ in range(40):
+        if name in (remote.get("placed") or []):
+            return True
+        if not remote["at"] or time.time() - remote["at"] > 30:
+            return False  # that computer is off: the person downloads the file
+        time.sleep(0.3)
+    return False
 
 
 @app.post("/api/agent/read")
@@ -344,7 +379,8 @@ def meta():
     counts = store.rows("SELECT client,status,colour,count(*) n FROM docs GROUP BY 1,2,3")
     return {"clients": [{"id": c["id"], "name": c["name"], "vat": c["vat"], "data_class": c.get("data_class", "real"), "ai": bool(pipeline.readers_for(c))} for c in cl.values()],
             "counts": counts, "concepts": {k: {"label": v[0], "purchase": k in PURCHASE} for k, v in C.items()}, "situations": pipeline.SITUATIONS, "winbooks": {c: linked(c) for c in cl}, "stuck": stuck(), "data": str(store.data.resolve()), "ai_key": llm.has_key(),
-            "server": None if URL else (agent.config(store.data) or {}).get("url")}
+            "server": None if URL else (agent.config(store.data) or {}).get("url"), "update": None if URL else update.state["latest"],
+            "received": 0 if URL else sum(e["state"] == "waiting" for e in agent.status.get("exports") or [])}
 
 
 def linked(client: str) -> dict:
@@ -479,10 +515,9 @@ def export(client: str, body: dict = Depends(signed)):
     sync.refresh(store, client)  # last numbers, accounts and cards as they are in Winbooks now
     folder = pipeline.export(store, client, body.get("who")).resolve()
     zip_ = next(folder.glob("*.zip"), None)
-    far = (sync.state(store, client) or {}).get("remote") == 1  # its connector brings the file within seconds
-    if not far:
-        place_exports()
-    return {"folder": str(folder), "batch": folder.name, "zip": zip_ and zip_.name, "placed": bool(zip_) and (far or (sync.EXPORT / zip_.name).exists())}
+    far = (sync.state(store, client) or {}).get("remote")
+    placed = bool(zip_) and (brought(zip_.name, far) if far else zip_.name in place_exports())
+    return {"folder": str(folder), "batch": folder.name, "zip": zip_ and zip_.name, "placed": placed}
 
 
 @app.get("/api/zip/{client}/{batch}")
@@ -499,13 +534,72 @@ def zip_file(client: str, batch: str):
     return Response(out.getvalue(), media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{client}_{batch}.zip"'})
 
 
-def place_exports():
+def place_exports() -> list[str]:
     """Winbooks on this computer: its import menu finds the waiting exports by itself."""
     z = sync.zips(store, False)
     try:
-        sync.deliver(list(z["put"]), z["drop"], lambda n: z["put"][n].read_bytes())
+        return sync.deliver(list(z["put"]), z["drop"], lambda n: z["put"][n].read_bytes())
     except OSError:
-        pass  # next time; the screen also offers the file itself
+        return []  # next time; the screen also offers the file itself
+
+
+# ---------------------------------------------------------------- only in the program on one's own computer
+
+def here():
+    if URL:
+        raise pipeline.Refused("Seulement dans le programme installé sur l'ordinateur.")
+
+
+@app.get("/api/received")
+def received():
+    """The exports made on the website, as the connector last saw them."""
+    here()
+    cfg = agent.config(store.data)
+    return {"url": cfg and cfg["url"], "ok": agent.status.get("ok"), "error": agent.status.get("error"), "folder": agent.status.get("folder"), "exports": agent.status.get("exports") or [], "can_open": hasattr(os, "startfile")}
+
+
+@app.post("/api/received/open")
+def received_open():
+    here()
+    if not (folder := agent.status.get("folder")) or not hasattr(os, "startfile"):
+        raise pipeline.Refused("Le dossier Export de Winbooks n'a pas été trouvé sur ce PC.")
+    os.startfile(folder)
+    return {}
+
+
+@app.post("/api/received/cancel")
+def received_cancel(body: dict = Depends(signed)):
+    here()
+    if not (cfg := agent.config(store.data)):
+        raise pipeline.Refused("Ce PC n'est pas relié au site.")
+    try:
+        with agent.client(cfg) as c:
+            r = c.post("/api/agent/cancel", json={k: body.get(k) for k in ("client", "batch", "who")})
+            if r.is_error:
+                raise pipeline.Refused(str(r.json().get("error") or r.status_code))
+    except (agent.httpx.HTTPError, ValueError) as e:
+        raise pipeline.Refused(f"Le site ne répond pas ({type(e).__name__}).") from e
+    return {}
+
+
+@app.get("/api/update")
+def update_state():
+    here()
+    return {**update.state, "possible": update.possible()}
+
+
+@app.post("/api/update/check")
+def update_check():
+    here()
+    update.check()
+    return update_state()
+
+
+@app.post("/api/update")
+def update_install():
+    here()
+    update.install(store.data)
+    return update_state()
 
 
 @app.get("/api/grids/{client}")
@@ -582,7 +676,7 @@ def follow_winbooks():
 def server() -> uvicorn.Server:
     """Starts the background work and returns the web server, ready to run."""
     pipeline.recover(store)
-    for f, a in ((worker, ()), (follow_winbooks, ()), *(() if URL else ((agent.run, (store.data,)),))):
+    for f, a in ((worker, ()), (follow_winbooks, ()), *(() if URL else ((agent.run, (store.data,)),)), *(((update.watch, ()),) if not URL and update.possible() else ())):
         threading.Thread(target=f, args=a, daemon=True).start()
     print(f"Ouvrir {URL or f'http://127.0.0.1:{PORT}'}   Dossiers : {store.data / 'clients'}", flush=True)
     if URL and not auth.users(store) and os.environ.get("COMPTA_ADMIN") and os.environ.get("COMPTA_PASSWORD"):

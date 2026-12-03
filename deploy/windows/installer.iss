@@ -45,11 +45,18 @@ Name: "{userstartup}\Compta Winbooks"; Filename: "{app}\Compta Winbooks.exe"; Pa
 
 [Run]
 Filename: "{app}\Compta Winbooks.exe"; Description: "{cm:LaunchProgram,Compta Winbooks}"; Flags: nowait postinstall skipifsilent
+; an update asked in the program itself (compta/update.py) opens it again
+Filename: "{app}\Compta Winbooks.exe"; Flags: nowait; Check: Relaunch
 
 [UninstallRun]
 Filename: "{app}\Compta Winbooks.exe"; Parameters: "--quit"; RunOnceId: "stop"
 
 [Code]
+function Relaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:relaunch|0}') = '1';
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var Code: Integer; Old: String;
 begin

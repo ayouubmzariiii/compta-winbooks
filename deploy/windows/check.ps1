@@ -34,6 +34,11 @@ try {
   if (Get-Process "Compta Winbooks" -ErrorAction SilentlyContinue) { throw "still running after the update" }
   Start-Process $exe "--hidden"
   Wait-For "second start" { (Invoke-RestMethod "$web/api/docs?client=essai&status=review").Count -eq 2 }
+  if (-not (Invoke-RestMethod "$web/api/update").possible) { throw "the program cannot update itself" }
+  $old = (Get-Process "Compta Winbooks").Id  # an update asked in the program: it closes and opens again by itself
+  $p = Start-Process $setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /relaunch=1" -Wait:$false -PassThru
+  Wait-For "start after an update" { $n = (Get-Process "Compta Winbooks" -ErrorAction Stop).Id; -not (Compare-Object $n $old -IncludeEqual -ExcludeDifferent) -and (Invoke-RestMethod "$web/api/session").server -eq $false }
+  if (-not $p.WaitForExit(60000)) { throw "the installer did not end" }
   Start-Process "$env:LOCALAPPDATA\Programs\Compta Winbooks\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES" -Wait
   Wait-For "removal" { -not (Test-Path $exe) }
   if (-not (Test-Path "$data\compta.db")) { throw "the data must stay" }

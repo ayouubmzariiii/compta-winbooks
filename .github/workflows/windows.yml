@@ -18,6 +18,10 @@ jobs:
           python-version: "3.11"
       - run: pip install -r requirements.txt pyinstaller pystray
       - run: python -m pytest tests -q
+      - name: version
+        run: |
+          $v = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "0.0.0" }
+          "VERSION = `"$v`"" | Set-Content compta/__init__.py -Encoding utf8NoBOM
       - name: program
         run: >
           pyinstaller --noconfirm --windowed --name "Compta Winbooks" --icon compta/logo.ico --paths .

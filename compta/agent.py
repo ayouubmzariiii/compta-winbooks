@@ -11,10 +11,11 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from . import sync
+from . import VERSION, sync
 from .pipeline import Refused
 
 status: dict = {}
+told = lambda text: None  # noqa: E731   the Windows program puts a message next to the clock here
 
 
 def safe_url(url: str) -> str:
@@ -44,7 +45,7 @@ def once(c: httpx.Client, folders=()):
             raise Refused("Le code du connecteur n'est pas accepté. En créer un nouveau sur le serveur, dans Réglages.")
         r.raise_for_status()
         return r.json()
-    todo = post("/api/agent", {"companies": sync.companies(folders)})
+    todo = post("/api/agent", {"companies": sync.companies(folders), "version": VERSION})
     for job in todo["read"]:
         try:
             mark, snap = sync.copied(Path(job["folder"]), lambda t, job=job: sync.read(t, job["client"]))
@@ -56,11 +57,55 @@ def once(c: httpx.Client, folders=()):
             post("/api/agent/draft", sync.draft(Path(folder)))
         except (Refused, StopIteration, *sync.BROKEN) as e:
             post("/api/agent/draft", {"folder": folder, "error": str(e)})
-    sync.deliver(todo["put"], todo["drop"], lambda name: c.get("/api/agent/zip/" + name).raise_for_status().content)
+    where, fresh = sync.export_folder(folders), []
+
+    def fetch(name):
+        data = c.get("/api/agent/zip/" + name).raise_for_status().content
+        fresh.append(name)
+        return data
+    placed = sync.deliver(todo["put"], todo["drop"], fetch, where)
+    if "exports" in todo:  # a server that shows them here
+        status.update(folder=where and str(where), exports=[{**e, "placed": e["name"] in placed} for e in todo["exports"]])
+        if sorted(placed) != sorted(todo["placed"]):
+            post("/api/agent/placed", {"names": placed})
+    if fresh:
+        told("Un export est prêt à importer dans Winbooks." if len(fresh) == 1 else f"{len(fresh)} exports sont prêts à importer dans Winbooks.")
 
 
 def client(cfg: dict) -> httpx.Client:
     return httpx.Client(base_url=cfg["url"], headers={"authorization": "Bearer " + cfg["code"], "x-compta": "1"}, timeout=60)
+
+
+def sign_in(url: str, name: str, password: str, replace=False, transport=None) -> str:
+    """The code of the connector, made with the account of a person in charge on the server: nothing to copy. The password is not kept."""
+    with httpx.Client(base_url=url, headers={"x-compta": "1"}, timeout=30, transport=transport) as c:
+        def ask(method, path, body=None):
+            r = c.request(method, path, json=body)
+            try:
+                j = r.json()
+            except ValueError:
+                j = None
+            if not isinstance(j, dict):
+                raise Refused("Compta Winbooks ne répond pas à cette adresse.")
+            if r.is_error:
+                raise Refused(str(j.get("error") or f"Erreur {r.status_code}"))
+            return j
+        if ask("GET", "/api/session").get("setup"):
+            raise Refused("Ce site n'a pas encore de compte. Ouvrez-le dans le navigateur et créez le premier compte, puis revenez ici.")
+        ask("POST", "/api/login", {"name": name, "password": password})
+        try:
+            if not (ask("GET", "/api/session").get("user") or {}).get("admin"):
+                raise Refused("Ce compte ne peut pas relier un PC. Utilisez le compte d'un responsable du site.")
+            old = ask("GET", "/api/settings").get("agent") or {}
+            if old.get("code") and old.get("at") and time.time() - old["at"] < 120 and not replace:
+                raise Linked("Un PC est déjà relié à ce site. Si c'est un autre PC, il ne le sera plus.")
+            return ask("POST", "/api/connector", {})["code"]
+        finally:
+            c.post("/api/logout", json={})
+
+
+class Linked(Refused):
+    """The server already hears from a connector: the person decides whether this one replaces it."""
 
 
 def run(data: Path):

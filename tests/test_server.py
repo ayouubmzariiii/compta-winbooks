@@ -138,6 +138,86 @@ def test_winbooks_on_another_computer(server, folder, tmp_path, monkeypatch):  #
     assert "ne répond pas" in server.post("/api/export/" + cid, json={}).json()["error"]
 
 
+def test_the_program_signs_in_and_makes_its_own_code(tmp_path, monkeypatch):
+    monkeypatch.setattr(app, "store", Store(tmp_path / "server"))
+    monkeypatch.setattr(app, "URL", HOST)
+    monkeypatch.setattr(app, "remote", {"at": None, "list": []})
+    monkeypatch.setattr(auth, "_fails", {})
+
+    def sign_in(who, **k):
+        return agent.sign_in(HOST, who["name"], who["password"], transport=web()._transport, **k)
+
+    with pytest.raises(pipeline.Refused, match="pas encore de compte"):
+        sign_in(ADA)
+    auth.add_user(app.store, **ADA, admin=True)
+    auth.add_user(app.store, **BOB)
+    with pytest.raises(pipeline.Refused, match="incorrect"):
+        sign_in({**ADA, "password": "guess"})
+    with pytest.raises(pipeline.Refused, match="responsable"):
+        sign_in(BOB)
+    code = sign_in(ADA)
+    assert not app.store.rows("SELECT 1 FROM sessions")  # signed out again
+    assert web(authorization="Bearer " + code).post("/api/agent", json={}).status_code == 200
+    with pytest.raises(agent.Linked):  # a PC is at work: never replaced in silence
+        sign_in(ADA)
+    assert web(authorization="Bearer " + code).post("/api/agent", json={}).status_code == 200
+    new = sign_in(ADA, replace=True)
+    assert web(authorization="Bearer " + code).post("/api/agent", json={}).status_code == 401
+    assert web(authorization="Bearer " + new).post("/api/agent", json={}).status_code == 200
+
+
+@pytest.mark.parametrize("kind", [1, sync.BY_HAND])
+def test_an_export_reaches_the_program_on_the_winbooks_computer(server, tmp_path, monkeypatch, kind):
+    """Without Winbooks' sample: the batch is written as pipeline.export leaves it."""
+    data = tmp_path / "winbooks" / "Data"
+    data.mkdir(parents=True)
+    monkeypatch.setattr(sync, "USUAL", data)
+    monkeypatch.setattr(sync, "EXPORT", tmp_path / "winbooks" / "Export")  # does not exist yet
+    monkeypatch.setattr(agent, "status", {})
+    said = []
+    monkeypatch.setattr(agent, "told", said.append)
+    monkeypatch.setattr(sync, "companies", lambda *_: [{"folder": "x", "name": "Dupont SRL", "vat": sync.norm_vat("BE0123456749"), "stamp": "same", "busy": False}])
+    s, batch = app.store, "20261203T181500-1"
+    (s.data / "clients").mkdir(exist_ok=True)
+    (s.data / "clients" / "dupont.json").write_text('{"id":"dupont","name":"Dupont SRL","vat":"BE0123456749"}', encoding="utf-8")
+    name = f"dupont_{batch}.zip"
+    (s.data / "exports" / "dupont" / batch).mkdir(parents=True)
+    (s.data / "exports" / "dupont" / batch / name).write_bytes(b"PK zip")
+    with s.tx() as db:
+        db.execute("""INSERT INTO winbooks(client,folder,remote,seen,stamp,data) VALUES('dupont','x',?,0,'same','{"accounts":{},"last_numbers":{}}')""", (kind,))
+        db.execute("INSERT INTO docs(client,sha,file,stored,status,batch,docnumber,total,created,result) VALUES('dupont','s','a.xml','a.xml','exported',?,'1','121.00','2026-12-03','{\"entry\":{\"journal\":\"ACHATS\"}}')", (batch,))
+    office = web(authorization="Bearer " + server.post("/api/connector", json={}).json()["code"])
+
+    agent.once(office)
+    assert (sync.EXPORT / name).read_bytes() == b"PK zip" and app.remote["placed"] == [name] and app.brought(name, kind)
+    e = agent.status["exports"][0]
+    assert (e["company"], e["n"], e["state"], e["placed"], e["last"]) == ("Dupont SRL", 1, "waiting", True, True) and len(said) == 1
+    (sync.EXPORT / name).unlink()
+    agent.once(office)  # removed by mistake: it comes back
+    assert (sync.EXPORT / name).exists()
+    with s.tx() as db:
+        db.execute("INSERT INTO booked(client,journal,number,cents) VALUES('dupont','ACHATS','1',12100)")
+    agent.once(office)  # imported: it cannot be imported twice
+    assert not (sync.EXPORT / name).exists() and agent.status["exports"][0]["state"] == "imported"
+
+    monkeypatch.setattr(sync, "cancel", lambda store, *a: said.append(a))
+    assert office.post("/api/agent/cancel", json={"client": "dupont", "batch": batch, "who": "Ada"}).status_code == 200 and said[-1] == ("dupont", batch, "Ada")
+    assert office.post("/api/agent/cancel", json={"client": "other", "batch": batch, "who": "Ada"}).status_code == 409
+    assert web().post("/api/agent/cancel", json={}).status_code == 401
+    for path in ("received/open", "received/cancel", "update", "update/check"):  # never on a server
+        assert server.post("/api/" + path, json={}).status_code == 409, path
+
+
+def test_no_winbooks_on_that_computer(tmp_path, monkeypatch):
+    monkeypatch.setattr(sync, "USUAL", tmp_path / "none")
+    monkeypatch.setattr(sync, "EXPORT", tmp_path / "Export")
+    assert sync.export_folder() is None and sync.deliver(["a_20261203T181500-1.zip"], [], None) == []
+    (tmp_path / "D" / "Data" / "Dupont").mkdir(parents=True)
+    (tmp_path / "D" / "Export").mkdir()
+    for given in ("Data", "Data/Dupont"):
+        assert sync.export_folder([tmp_path / "D" / given]) == tmp_path / "D" / "Export"
+
+
 def test_winbooks_files_sent_from_the_browser(server, folder, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setattr(sync, "USUAL", tmp_path / "no Winbooks on the server")
     monkeypatch.setattr(sync, "EXPORT", tmp_path / "Export")
