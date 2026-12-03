@@ -87,6 +87,8 @@ One export holds one book year, the oldest first. Press export again for the nex
 
 `demo_import/` holds 10 fictional invoices for PARFILUX, dated December 2022 (the demo only has 2021 and 2022): purchases at 21 %, a car cost at 50 %, EU goods, EU services, reverse charge, a credit note, a new supplier, two sales. Import this folder with WBLinkInterface into PARFILUX, book year 2022, starting with **Test**. Import it only once.
 
+`factures_test/` holds 9 other fictional supplier invoices for PARFILUX (7 Peppol XML, 2 PDF, December 2022), to go through the whole flow: add, check, export, import. They need a client file made from PARFILUX with `compta.connect`.
+
 Winbooks' own Test can also be run from here, without WBLinkInterface (Winbooks closed). It works on a temporary copy of the company; with `-importIntoCopy` at the end it also imports into that copy:
 
 ```powershell

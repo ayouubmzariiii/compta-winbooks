@@ -168,10 +168,9 @@ def partner_key(p: dict) -> str:
 
 
 def account(client: dict, concept: str) -> str | None:
-    """R18: a real client file must name its own accounts; defaults serve synthetic clients only."""
-    a = (client.get("accounts") or {}).get(concept)
-    if a or client.get("data_class") != "synthetic":
-        return a
+    """R18: a client file names its own accounts; defaults serve only synthetic clients without any (a demo dossier in Winbooks has its own chart)."""
+    if client.get("accounts") or client.get("data_class") != "synthetic":
+        return (client.get("accounts") or {}).get(concept)
     return C[concept][1] if concept in C else CENTRAL.get(concept)
 
 
@@ -818,7 +817,7 @@ def entry(client, f, direction, cn, postings, book_date, flag) -> dict | None:
                         "vatcode": vc if main else x.get("nd_code", "") if k == "vat_nonded" else "", "vatimput": "", "ext": ext})
     out = [x for x in out if x["type"] == "4" or x["amount"] != 0 or x["vatcode"] and x["vatbase"]]  # VAT of a few cents may round to 0.00: keep its base
     if missing:
-        flag("ACCOUNT_MISSING", "À compléter dans le fichier du dossier : " + ", ".join(sorted(set(missing))) + ".")
+        flag("ACCOUNT_MISSING", "À compléter dans le fichier du dossier : " + ", ".join(sorted(set(missing))) + "." + (" Ou choisir un autre compte pour la ligne." if any(m.startswith("compte ") for m in missing) else ""))
         return None
     if sum(x["amount"] for x in out) != 0:  # R17
         flag("TOTALS_MISMATCH", "L'écriture n'est pas équilibrée.")

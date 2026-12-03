@@ -215,3 +215,9 @@ def test_full_circuit(tmp_path):
     assert s.audit_intact()
     with pytest.raises(sqlite3.DatabaseError):
         s.db.execute("DELETE FROM audit")
+
+
+def test_a_client_with_its_own_accounts_never_gets_a_default_one():
+    from compta.engine import account
+    assert account({"data_class": "synthetic"}, "documentation") == "612100"
+    assert account({"data_class": "synthetic", "accounts": {"fuel": "615002"}}, "documentation") is None  # Winbooks: "compte manquant"

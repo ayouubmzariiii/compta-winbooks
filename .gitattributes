@@ -2,3 +2,4 @@
 *.bat text eol=crlf
 # Winbooks import files: keep every byte
 demo_import/* -text
+factures_test/*.pdf binary
