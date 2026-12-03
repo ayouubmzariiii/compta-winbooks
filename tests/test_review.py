@@ -1,6 +1,7 @@
 """One test per defect found by the adversarial review. Each of them once produced a wrong result."""
 import csv
 import json
+import os
 from decimal import Decimal
 from pathlib import Path
 
@@ -285,6 +286,7 @@ def test_no_network_falls_back_and_can_be_retried(s, monkeypatch):
     assert pipeline.add(s, "t", "bad.xml", b"<x/>") == (i, True)
 
 
+@pytest.mark.skipif(os.name != "nt", reason="only Windows locks an open file")
 def test_locked_file_does_not_block_the_inbox(s, monkeypatch):
     from compta import app
     monkeypatch.setattr(app, "store", s)
