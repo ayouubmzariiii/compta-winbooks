@@ -24,7 +24,7 @@ input:disabled,select:disabled{background:var(--bg);color:var(--ink);opacity:1}
 header{display:flex;gap:12px;align-items:center;padding:10px 18px;background:var(--card);flex-wrap:wrap}
 header h1{font-size:17px;margin:0 10px 0 0;display:flex;gap:9px;align-items:center}
 header label{display:flex;gap:8px;align-items:center;color:var(--soft);font-size:14px;white-space:nowrap}
-header select{width:auto;max-width:280px;color:var(--ink);font-weight:600}header input{width:160px;color:var(--ink)}
+header select{width:auto;max-width:230px;color:var(--ink);font-weight:600}header input{width:160px;color:var(--ink)}
 .grow{flex:1}
 #steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:2px 18px 12px;background:var(--card);border-bottom:1px solid var(--line)}
 #steps button{display:flex;gap:12px;align-items:center;text-align:left;padding:8px 14px;border-radius:10px;background:var(--bg);border-color:transparent;min-width:0}
@@ -92,8 +92,10 @@ ol{padding-left:22px;margin:8px 0}li{margin:6px 0}
 dialog h4{margin:22px 0 6px;font-size:15px}dialog pre{white-space:pre-wrap;font:12px/1.45 Consolas,monospace;background:var(--bg);padding:10px;border-radius:8px;max-height:300px;overflow:auto}
 dialog .f label,.copy label,.login label{color:var(--soft);font-size:13px}.copy label{flex:1}.copy:has(label){align-items:flex-end}.row{display:flex;gap:10px;align-items:center;padding:5px 0}.row>:first-child{flex:1}.tick{display:flex;gap:8px;align-items:center}.tick input{width:18px}
 body.wait>:not(dialog,#toast){display:none!important}
-body:is(.linked,.start) :is(#steps,nav,#panel,#wb,#sync,#vat,header>label){display:none!important}body:is(.linked,.start) main{display:block;overflow:auto}body:is(.linked,.start) #view{min-height:100%;background:var(--bg)}body.linked :is(#cfg,#note){display:none!important}body.linked #view{padding:0;display:grid}
+body:is(.linked,.start) :is(#steps,nav,#panel,#wb,#sync,#vat,#plan,header>label){display:none!important}body:is(.linked,.start) main{display:block;overflow:auto}body:is(.linked,.start) #view{min-height:100%;background:var(--bg)}body.linked :is(#cfg,#note){display:none!important}body.linked #view{padding:0;display:grid}
 #news:not([hidden])+#steps{padding-top:10px}#news{display:flex;gap:14px;align-items:center;padding:6px 18px;background:var(--tint)}#news[hidden]{display:none}#news button{padding:5px 12px}
+#out{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}@media(min-width:901px) and (max-width:1560px){body:not(.linked,.start) header{gap:7px}body:not(.linked,.start) header h1{font-size:0;gap:0;margin:0}header button{padding-left:10px;padding-right:10px}header .badge{max-width:170px}header select{max-width:200px}}
+.plan{height:min(480px,52vh);overflow:auto;border-top:1px solid var(--line)}.plan table{width:100%}.plan td{padding:5px 6px;vertical-align:top}.plan td:first-child{width:92px;font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}.plan .top td{background:var(--bg);font-weight:700}.seg{display:flex;gap:6px;margin-bottom:10px}.seg button[aria-pressed=true]{background:var(--brand);color:#fff;font-weight:600}#dlg.plans{width:min(760px,96vw)}
 .badge{border-radius:99px;background:var(--tint);color:var(--brand);padding:4px 12px;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:320px}.badge.off{background:var(--redbg);color:var(--red)}
 .console{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:100%}.side{background:var(--card);border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:3px}
 .side button{border:0;background:none;text-align:left;padding:10px 12px;display:flex;justify-content:space-between;gap:8px}.side button:hover{background:var(--bg)}.side button[aria-current=true]{background:var(--brand);color:#fff;font-weight:600}.side small{opacity:.75}
@@ -132,12 +134,13 @@ body:is(.linked,.start) :is(#steps,nav,#panel,#wb,#sync,#vat,header>label){displ
 <header>
   <h1><img src="/logo.svg" alt="" width="26" height="26">Compta Winbooks</h1>
   <span id="mode" class="badge" hidden></span>
-  <label>Société <select id="client"></select></label>
+  <label><select id="client" aria-label="Société" title="Société"></select></label>
   <input id="who" type="hidden">
   <span class="grow"></span>
   <button id="wb"></button>
   <button id="sync" hidden title="Relire Winbooks maintenant">Actualiser</button>
   <button id="vat">Grilles TVA</button>
+  <button id="plan">Plan comptable</button>
   <button id="cfg">Réglages</button>
   <button id="help">Guide</button>
   <button id="out" hidden></button>
@@ -297,6 +300,8 @@ body:is(.linked,.start) :is(#steps,nav,#panel,#wb,#sync,#vat,header>label){displ
     <div class="copy"><code id="exports"></code></div>
     <h4>Mes documents partent-ils sur internet ?</h4>
     <p>Un XML Peppol n'a pas besoin d'IA pour être lu. Les PDF et scans d'une vraie société sont lus par le programme lui-même, sauf accord écrit du client noté dans Réglages.</p>
+    <h4>Où voir les numéros de compte ?</h4>
+    <p>Dans la facture, « Comptes proposés » montre le numéro et la catégorie. Le bouton <b>Plan comptable</b> montre tous les comptes de la société dans Winbooks, et le plan comptable belge. Le compte de chaque catégorie se choisit dans <b>Réglages</b>, <b>Sociétés</b>, <b>Régler</b>.</p>
     <h4>À quoi sert « Grilles TVA » ?</h4>
     <p>À comparer le total de vos factures validées avec la déclaration que Winbooks prépare. Le programme n'envoie jamais de déclaration.</p>
     <h4>Que faut-il encore faire à la main ?</h4>
@@ -342,7 +347,7 @@ async function loadMeta(){meta=await api("meta");const s=$("#client"),v=s.value|
   $("#news").hidden=!meta.update;
   const w=c&&meta.winbooks[c.id],W=$("#wb");W.textContent=!w||!w.folder?"Relier à Winbooks":w.error?"Winbooks : à vérifier":w.by_hand?"Winbooks lu le "+new Date(w.at).toLocaleDateString("fr-BE",{day:"numeric",month:"numeric"}):"Winbooks à jour";W.className=!w||!w.folder?"":w.error?"bad":"ok";
   $("#sync").hidden=!w||!w.folder;if(!$("#sync").busy)$("#sync").disabled=!c;if(w&&w.at)W.title="Dernière lecture : "+new Date(w.at).toLocaleString("fr-BE");
-  for(const b of["#add","#review","#export","#vat","#wb"])$(b).disabled=!c;
+  for(const b of["#add","#review","#export","#vat","#plan","#wb"])$(b).disabled=!c;
   if(changed("tabs",[tab,s.value,meta.counts]))$("#tabs").replaceChildren(...TABS.map(([k,l])=>h("button",{role:"tab","aria-selected":String(k===tab),onclick:safe(()=>go(k))},l,h("br"),String(count(k)))))}
 async function go(k){if(!leave())return;tab=k;await refresh(true)}
 async function refresh(first){await loadMeta();if(document.body.classList.contains("linked")&&!meta.server)first=true;document.body.classList.toggle("linked",!!meta.server);if(!S.server&&(boot??=meta.version)!==meta.version&&!dirty)return location.reload();mode();document.body.classList.toggle("start",!meta.server&&!client());if(meta.server){started=false;return hub()}if(!client()){started=false;return welcome()}if(!started){started=first=true}$("#panel").hidden=false;docs=await api(`docs?client=${encodeURIComponent(client())}&status=${tab}`);
@@ -434,15 +439,15 @@ function draw(){drawView();const p=$("#panel"),r=cur.result,f=cur.fields,ro=cur.
         value:()=>R.filter(({i})=>i.some(e=>e.value.trim())).map(({v,i})=>({...v,...Object.fromEntries(i.map((e,n)=>[cols[n][0],e.value.trim()]))}))}};
     const V=grid(f.vat_lines,[["rate","Taux %","num"],["base","Base","num"],["vat","TVA","num"]],"Ajouter un taux");
     const N=grid(f.lines,[["description","Description",""],["net","HTVA","num"],["vat_rate","Taux %","num"]],"Ajouter une ligne");
-    const opts=Object.entries(meta.concepts).filter(([,c])=>c.purchase!==sale).sort((a,b)=>a[1].label.localeCompare(b[1].label,"fr"));
-    const L=r.line_concepts.map((l,n)=>{const s=h("select",{"aria-label":"Compte ligne "+(n+1),disabled:ro,onchange:()=>{s.touched=true;mark()}},h("option",{value:""},"Choisir un compte"),opts.map(([k,c])=>h("option",{value:k},c.label)));s.value=l.concept||"";return{l,s}});
-    if(L.length)body.append(h("h2",{},"Comptes proposés"),h("table",{class:"lines"},L.map(({l,s})=>h("tr",{},h("td",{},l.description||"Sans description",h("br"),h("small",{},eur(l.net)+" EUR")),h("td",{style:"width:215px"},s,!l.sure&&!ro&&h("small",{class:"orange"},"à confirmer"))))));
+    const num=(meta.clients.find(c=>c.id===client())||{}).accounts||{},opts=Object.entries(meta.concepts).filter(([,c])=>c.purchase!==sale).sort((a,b)=>(num[a[0]]||"z").localeCompare(num[b[0]]||"z")||a[1].label.localeCompare(b[1].label,"fr"));
+    const L=r.line_concepts.map((l,n)=>{const s=h("select",{"aria-label":"Compte ligne "+(n+1),disabled:ro,onchange:()=>{s.touched=true;mark()}},h("option",{value:""},"Choisir un compte"),opts.map(([k,c])=>h("option",{value:k},(num[k]||"sans compte")+" · "+c.label)));s.value=l.concept||"";return{l,s}});
+    if(L.length)body.append(h("h2",{},"Comptes proposés"),h("table",{class:"lines"},L.map(({l,s})=>h("tr",{},h("td",{},h("div",{style:"display:flex;justify-content:space-between;gap:12px;margin-bottom:4px"},h("span",{},l.description||"Sans description"),h("small",{style:"white-space:nowrap"},eur(l.net)+" EUR")),s,!l.sure&&!ro&&h("small",{class:"orange"},"à confirmer"))))),!ro&&L.some(({l})=>l.concept&&!num[l.concept])?h("div",{class:"check orange"},h("span",{},"Une de ces catégories n'a pas encore de numéro de compte."+(S.server&&!S.admin?" Demandez au responsable de le choisir.":"")),(!S.server||S.admin)&&h("button",{onclick:safe(()=>{fold.acc=true;return company(client())})},"Choisir le compte")):"");
     const sit=h("select",{"aria-label":"Traitement TVA",disabled:ro,onchange:()=>mark()},h("option",{value:""},SIT[r.situation]?`Automatique : ${SIT[r.situation]}`:"Automatique"),(meta.situations[r.direction||"purchase"]||[]).map(k=>h("option",{value:k},SIT[k])));sit.value=cur.human.situation||"";
     body.append(h("h2",{},"Traitement TVA"),sit);
     const fixLines=!f.lines.length||r.checks.some(c=>c.id==="LINES_MISMATCH"),wrong=!ro&&(bad.size>0||["vat_lines","lines","amounts"].some(k=>doubt.has(k))||r.checks.some(c=>c.colour==="red"&&!c.confirmable));
     body.append(part("data",ro?"Données lues":"Corriger les données",wrong,fields,h("h2",{},"TVA par taux"),...V.el.filter(Boolean),cur.format!=="ubl"&&part("lines","Corriger ou répartir les lignes",fixLines,...N.el.filter(Boolean))||""));
     if(r.entry)body.append(part("entry",`Écriture dans Winbooks : journal ${r.entry.journal}, ${dmy(r.entry.date)}`,true,h("table",{},h("tr",{},h("th",{},"Compte"),h("th",{},"Code TVA"),h("th",{class:"num"},"Débit"),h("th",{class:"num"},"Crédit")),
-      r.entry.lines.filter(x=>x.type!=="4").map(x=>h("tr",{},h("td",{},x.account),h("td",{},x.vatcode||x.vatimput),h("td",{class:"num"},x.amount>0?eur(x.amount):""),h("td",{class:"num"},x.amount<0?eur(-x.amount):"")))),
+      r.entry.lines.filter(x=>x.type!=="4").map(x=>h("tr",{},h("td",{},x.account,h("br"),h("small",{},(cur.names||{})[x.account]||"")),h("td",{},x.vatcode||x.vatimput),h("td",{class:"num"},x.amount>0?eur(x.amount):""),h("td",{class:"num"},x.amount<0?eur(-x.amount):"")))),
       h("p",{},"Grilles TVA : "+(Object.entries(r.grids).map(([k,v])=>`${k} = ${eur(v)}`).join(", ")||"aucune"))));
     var btnSave=h("button",{hidden:true,class:"main",onclick:safe(async()=>{if(!needName())return;const x={},put=(k,v)=>{const[a,b]=k.split(".");if(b)(x[a]??={})[b]=v;else x[a]=v};
       for(const[k,e]of Object.entries(I)){const[a,b]=k.split("."),old=(b?f[a][b]:f[a])??"";if(e.value!==old)put(k,e.value||null)}
@@ -585,6 +590,15 @@ $("#wb").onclick=safe(async()=>{const id=client();if(S.server&&!meta.winbooks[id
     ...w.waiting.map(e=>h("div",{class:"check orange"},h("span",{},e.taken?`Export ${e.batch} : ses numéros sont déjà pris dans Winbooks par d'autres pièces. Ne l'importez pas, annulez-le.`:`Export ${e.batch} : ${many(e.n,"facture","factures")} pas encore dans Winbooks.`,
       e.batch===w.last&&h("small",{},h("button",{onclick:safe(async()=>{if(!needName()||!confirm("Annuler cet export ? Les factures reviennent dans « Validées ». Son zip ne devra plus être importé."))return;await api("cancel/"+id,{batch:e.batch});w=await api("link/"+id);show();await refresh(tab!==TABS[0][0]);toast("Export annulé")})},"Annuler cet export")))))].filter(Boolean))};
   show();dialog("Winbooks",[S.server&&row("Échange : "+(w.by_hand?"à la main":w.remote?"automatique":"dossier du serveur"),S.admin&&h("button",{onclick:()=>choose(id)},"Changer")),box,(w.by_hand||!S.server)&&h("h2",{style:"font-size:15px;margin:18px 0 6px"},w.by_hand?"Vous avez travaillé dans Winbooks depuis ?":w.remote?"Dossier, sur l'ordinateur où se trouve Winbooks":"Dossier de la société"),w.by_hand?h("p",{},h("button",{class:"main",onclick:safe(async()=>{await sendFolder();$("#dlg").close()})},"Envoyer les fichiers actuels"),h("button",{style:"margin-left:8px",onclick:()=>{$("#dlg").close();guide(6)}},"Comment faire ?")):S.admin&&!S.server&&h("div",{class:"copy"},i,read),h("p",{},h("small",{},"Winbooks est seulement lu, jamais modifié. "+(w.by_hand?"Le site garde ce qu'il a lu jusqu'au prochain envoi.":"La lecture se refait toute seule après chaque changement dans Winbooks et avant chaque export.")))])});
+$("#plan").onclick=safe(async()=>{const p=await api("chart/"+client()),q=h("input",{type:"search",placeholder:"Numéro ou mot, par exemple 61 ou loyer","aria-label":"Chercher un compte"}),o=h("div",{class:"plan"}),note=h("small",{}),
+    plain=t=>t.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase(),mine=p.winbooks.map(([n])=>n);let at=mine.length?"winbooks":"belgian";
+  const seg=[["winbooks",`Dans Winbooks (${mine.length})`],["belgian","Plan belge (PCMN)"]].map(([k,t])=>h("button",{"data-k":k,onclick:()=>{at=k;draw()}},t));
+  const draw=()=>{const w=plain(q.value.trim()),number=/^\d+$/.test(w),l=p[at].filter(([n,t])=>!w||(number?n.startsWith(w):w.split(/\s+/).every(x=>plain(t).includes(x))));
+    seg.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.k===at)));
+    note.textContent=at==="winbooks"?"Les comptes de cette société, lus dans Winbooks. Un compte créé dans Winbooks apparaît ici après Actualiser.":"Plan comptable minimum normalisé des sociétés (AR du 21/10/2018, texte de la CNC). « usage » : sous-compte courant, non imposé par la loi. Un compte doit exister dans Winbooks pour être utilisé.";
+    o.replaceChildren(l.length?h("table",{},l.map(([n,t,usual])=>{const own=at==="belgian"&&/^\d{3,}$/.test(n)?mine.filter(a=>a.startsWith(n)):[],use=at==="winbooks"&&p.used[n];
+      return h("tr",{class:at==="belgian"&&n.length<3?"top":""},h("td",{},n),h("td",{},t,usual&&h("small",{}," (usage)"),use&&h("small",{},h("br"),"Catégorie : "+use.join(", ")),own.length>0&&h("small",{},h("br"),"Dans Winbooks : "+own.slice(0,4).join(", ")+(own.length>4?` et ${own.length-4} autres`:""))))})):h("p",{class:"empty"},"Aucun compte trouvé."));o.scrollTop=0};
+  q.oninput=draw;draw();dialog("Plan comptable",[h("div",{class:"seg"},seg),q,h("p",{},note),o]);$("#dlg").className="plans";q.focus()});
 $("#vat").onclick=()=>{const y=new Date(),a=h("input",{type:"date",value:`${y.getFullYear()}-01-01`}),b=h("input",{type:"date",value:`${y.getFullYear()}-12-31`}),o=h("div",{});
   const show=safe(async()=>{const r=await api(`grids/${client()}?start=${a.value}&end=${b.value}`);o.replaceChildren(r.waiting?h("p",{class:"check orange"},many(r.waiting,"facture encore à valider","factures encore à valider")+" : total provisoire."):"",h("table",{},Object.entries(r.grids).map(([k,v])=>h("tr",{},h("td",{},"Grille "+k),h("td",{class:"num"},eur(v))))),Object.keys(r.grids).length?"":h("p",{},"Aucune facture validée sur cette période."))});
   a.onchange=b.onchange=show;dialog("Grilles TVA",[h("p",{},"À comparer avec la déclaration préparée par Winbooks. Rien n'est envoyé."),h("div",{class:"f"},h("label",{},"Du",a),h("label",{},"Au",b)),o]);show()};

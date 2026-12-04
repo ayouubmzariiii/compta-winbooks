@@ -29,8 +29,9 @@ from fastapi import Depends, FastAPI, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 from . import agent, auth, llm, pipeline, sync, update
-from .engine import C, PURCHASE
+from .engine import C, PURCHASE, account
 from .orgs import SLUG, Current, Orgs, current
+from .pcmn import PCMN
 from .read import MAX_BYTES, ReadError, pages, parse_ubl
 from .store import DATA
 
@@ -360,6 +361,19 @@ def import_winbooks(request: Request, files: list[UploadFile]):
 ANSWERS = ("activity", "car_vat_pct", "closed_until", "vat_codes_checked")
 
 
+@app.get("/api/chart/{client}")
+def chart(client: str):
+    """The accounts of this company in Winbooks, the Belgian chart, and the categories that use each account."""
+    c = store.clients().get(client)
+    if not c:
+        raise pipeline.Refused("Dossier inconnu")
+    used = {}
+    for k, v in C.items():
+        if a := account(c, k):
+            used.setdefault(a, []).append(v[0])
+    return {"winbooks": sorted((c.get("names") or {}).items()), "belgian": PCMN, "used": used}
+
+
 @app.get("/api/company/{client}")
 def company(client: str):
     c = store.clients().get(client)
@@ -535,7 +549,7 @@ def agent_zip(name: str):
 def meta():
     cl = store.clients()
     counts = store.rows("SELECT client,status,colour,count(*) n FROM docs GROUP BY 1,2,3")
-    return {"clients": [{"id": c["id"], "name": c["name"], "vat": c["vat"], "data_class": c.get("data_class", "real"), "ai": bool(pipeline.readers_for(c))} for c in cl.values()],
+    return {"clients": [{"id": c["id"], "name": c["name"], "vat": c["vat"], "data_class": c.get("data_class", "real"), "ai": bool(pipeline.readers_for(c)), "accounts": {k: a for k in C if (a := account(c, k))}} for c in cl.values()],
             "counts": counts, "concepts": {k: {"label": v[0], "purchase": k in PURCHASE} for k, v in C.items()}, "situations": pipeline.SITUATIONS, "winbooks": {c: linked(c) for c in cl}, "stuck": stuck(), "data": str(store.data.resolve()), "ai_key": llm.has_key(),
             "server": None if URL else (agent.config(store.data) or {}).get("url"), "update": None if URL else update.state["latest"], "version": update.VERSION,
             "pc": {"on": linked_pc(), "old": not remote.get("access"), "companies": company_states(())} if URL else None,
@@ -609,8 +623,9 @@ def detail(doc_id: int):
     if d["status"] == "review":  # show the document as it stands now, not as it was when it arrived
         pipeline.reevaluate(store, doc_id)
         d = one(doc_id)
-    read = json.loads(d["read"]) if d["read"] else None
-    return {"seal": pipeline.seal(json.loads(d["result"])) if d["result"] else None, "id": d["id"], "file": d["file"], "status": d["status"], "docnumber": d["docnumber"], "human": json.loads(d["human"]),
+    read, names = json.loads(d["read"]) if d["read"] else None, store.clients().get(d["client"], {}).get("names") or {}
+    lines = ((json.loads(d["result"]) if d["result"] else {}).get("entry") or {}).get("lines") or []
+    return {"names": {x["account"]: names.get(x["account"], "") for x in lines if x.get("account")}, "seal": pipeline.seal(json.loads(d["result"])) if d["result"] else None, "id": d["id"], "file": d["file"], "status": d["status"], "docnumber": d["docnumber"], "human": json.loads(d["human"]),
             "result": json.loads(d["result"]) if d["result"] else None, "fields": pipeline.fields_of(d) if read else None,
             "readers": read and read["readers"], "format": read and read["format"], "pages": len(images(d)),
             "audit": store.rows("SELECT at,who,action,detail FROM audit WHERE doc=? ORDER BY id", doc_id)}

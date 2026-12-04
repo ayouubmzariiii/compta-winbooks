@@ -120,6 +120,10 @@ def test_winbooks_on_another_computer(server, folder, tmp_path, monkeypatch):  #
     assert bad.status_code == 409 and "999999" in bad.json()["error"]
     account = next(iter(a for a in c["chart"] if a.startswith("61")))
     assert server.post("/api/company/" + cid, json={**c, "car_vat_pct": "35", "vat_codes_checked": True, "accounts": {"telecom": account}}).status_code == 200
+    plan = server.get("/api/chart/" + cid).json()
+    assert account in dict(plan["winbooks"]) and "Téléphone et internet" in plan["used"][account]
+    assert ["604", "Achats de marchandises", False] in plan["belgian"] and len({n for n, *_ in plan["belgian"]}) == len(plan["belgian"])
+    assert next(x for x in server.get("/api/meta").json()["clients"] if x["id"] == cid)["accounts"]["telecom"] == account
     s = app.store
     assert s.clients()[cid]["accounts"]["telecom"] == account and s.clients()[cid]["car_vat_pct"] == 35
 
