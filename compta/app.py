@@ -607,7 +607,8 @@ def cancel(client: str, body: dict = Depends(signed)):
 def docs(client: str, status: str):
     return store.rows("SELECT id,file,status,number,docdate,total,colour,score,docnumber,batch, json_extract(read,'$.fields.supplier.name') supplier,"
                       " json_extract(read,'$.fields.customer.name') customer, json_extract(result,'$.direction') direction, json_extract(read,'$.format') format, " + sync.ARRIVED + " arrived"
-                      " FROM docs WHERE client=? AND instr(?, status) ORDER BY CASE colour WHEN 'red' THEN 0 WHEN 'orange' THEN 1 ELSE 2 END, docdate, id LIMIT 500", client, status)
+                      " FROM docs WHERE client=? AND instr(?, status) ORDER BY CASE WHEN status='exported' THEN batch END DESC, CASE WHEN status='exported' THEN json_extract(result,'$.entry.journal') END, docnumber, CASE WHEN status='approved' THEN json_extract(result,'$.direction') END,"
+                      " CASE WHEN status='approved' THEN 0 WHEN colour='red' THEN 0 WHEN colour='orange' THEN 1 ELSE 2 END, docdate, length(number), number, id LIMIT 500", client, status)
 
 
 def one(doc_id):

@@ -558,3 +558,11 @@ def test_accents_follow_the_code_page_of_the_pc(monkeypatch):
     for plain, shown in ((True, '"Soeurs Lumiere, 5 EUR"'), (False, '"Sœurs Lumière, 5 €"')):
         monkeypatch.setattr(winbooks, "NO_ACCENTS", plain)
         assert winbooks.txt("Sœurs Lumière, 5 €", 40) == shown
+
+
+def test_numbers_follow_the_invoice_numbers():
+    d = lambda i, number, date, kind="2": {"id": i, "number": number, "result": json.dumps({"entry": {"journal": "VEN" if kind == "2" else "ACHATS", "date": date, "dbktype": kind}})}  # noqa: E731
+    sales = [d(1, "V-10", "2026-11-05"), d(2, "V-9", "2026-11-06"), d(3, "V-2", "2026-12-01"), d(4, "V-8", "2026-11-06")]
+    assert [x["number"] for x in sorted(sales, key=pipeline.in_order)] == ["V-8", "V-9", "V-10", "V-2"]  # 9 before 10, and never back to an earlier month
+    bought = [d(1, "A-10", "2026-11-06", "0"), d(2, "Z-1", "2026-11-05", "0"), d(3, "A-9", "2026-11-06", "0")]
+    assert [x["number"] for x in sorted(bought, key=pipeline.in_order)] == ["Z-1", "A-9", "A-10"]

@@ -279,6 +279,13 @@ def recover(store: Store):
             shutil.rmtree(t)
 
 
+def in_order(d: dict) -> tuple:
+    """The order of the Winbooks numbers. Sales follow our own invoice numbers inside each month; purchases follow the date, then the supplier's number."""
+    e = json.loads(d["result"])["entry"]
+    number = [(0, int(x), "") if x.isdecimal() else (1, 0, x) for x in re.findall(r"\d+|\D+", (d["number"] or "").upper())]
+    return e["journal"], e["date"][:7], *(((number, e["date"]) if e["dbktype"] in "23" else (e["date"], number))), d["id"]
+
+
 def export(store: Store, client_id: str, who: str) -> Path:
     """Write ACT.TXT / CSF.TXT for every approved document. Numbers are given here, so drafts never leave gaps (R19)."""
     who = _who(who)
@@ -294,9 +301,10 @@ def export(store: Store, client_id: str, who: str) -> Path:
             n += 1
         tmp, final = base / f"{stamp}-{n}.tmp", base / f"{stamp}-{n}"
         with store.tx() as db:
-            docs = store.rows("SELECT * FROM docs WHERE client=? AND status='approved' ORDER BY docdate, id", client_id)
+            docs = store.rows("SELECT * FROM docs WHERE client=? AND status='approved'", client_id)
             if not docs:
                 raise Refused("Aucun document validé à exporter.")
+            docs.sort(key=in_order)
             start = int(client.get("bookyear_start_month", 1))
             years = [int(e["date"][:4]) - (int(e["date"][5:7]) < start) for e in (json.loads(d["result"])["entry"] for d in docs)]
             docs = [d for d, y in zip(docs, years) if y == min(years)]  # Winbooks imports into one open book year: the next year goes in the next export
