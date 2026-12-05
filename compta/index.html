@@ -127,6 +127,9 @@ body:is(.linked,.start) :is(#steps,nav,#panel,#wb,#sync,#vat,#plan,header>label)
 @media(max-width:1250px){main{grid-template-columns:260px minmax(220px,1fr) 420px}}
 @media(max-width:900px){body{height:auto;overflow:auto}main{display:block}aside,#view{border:0;overflow:visible}#list{max-height:38vh}#steps{gap:6px;padding:2px 10px 10px}#steps button{padding:8px;gap:6px;flex-direction:column;text-align:center;font-size:14px}#steps small{display:none}header{padding:10px}header label{flex:1 1 100%}header label>*{flex:1;min-width:0;max-width:none}header label select{width:0}.grow{display:none}
  #guide[open]{display:flex;flex-direction:column}#guide .menu{flex-direction:row;padding:8px;flex:none}#guide .menu h3{display:none}#guide .menu button{white-space:nowrap}#guide section{flex:1;padding:16px}}
+.wheel{display:inline-block;width:1.25em;height:1.25em;border-radius:50%;border:3px solid #0b556330;border-top-color:var(--brand);animation:turn .8s linear infinite;vertical-align:middle}.wheel.big{width:52px;height:52px;border-width:5px;margin-bottom:16px}
+.pill.wait{background:none}#steps button.busy i{font-size:0;background:#fff;border:3px solid #0b556330;border-top-color:var(--brand);animation:turn .8s linear infinite}
+@keyframes turn{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.wheel,#steps button.busy i{animation-duration:3s}}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -315,7 +318,7 @@ const $=s=>document.querySelector(s);
 const TABS=[["review,error","À valider"],["approved","Validées"],["exported","Exportées"],["rejected","Rejetées"]];
 const SIT={DOM:"Belge avec TVA",CO:"Cocontractant (autoliquidation)","CO/6":"Cocontractant, taux 6 %","CO/12":"Cocontractant, taux 12 %",EUG:"Biens, autre pays UE","EUG/6":"Biens, autre pays UE, taux 6 %","EUG/12":"Biens, autre pays UE, taux 12 %",EUS:"Services, autre pays UE",EUI:"Travaux immobiliers, fournisseur UE",HB:"Hors base TVA (escompte, consigne, débours)",NEU:"Services hors UE",EX:"Exonéré (art. 44...)",FR:"Franchise petite entreprise",FV:"TVA étrangère",T:"Vente avec TVA belge",EXP:"Exportation, hors UE","0":"Vente exonérée ou 0 %"};
 const KIND={invoice:"Facture",credit_note:"Note de crédit",other:"Autre document"};
-const GROUP={red:"Problème à résoudre",orange:"À vérifier",green:"Tout concorde"};
+const GROUP={wait:"Lecture en cours",red:"Problème à résoudre",orange:"À vérifier",green:"Tout concorde"};
 let boot,started=false,meta=null,tab=TABS[0][0],cur=null,docs=[],dirty=false;
 // every value goes through textContent or properties: nothing from a document is ever interpreted as HTML
 function h(tag,props={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(props)){if(k==="class")e.className=v;else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else if(k in e&&typeof v!=="string"||k==="value"||k==="textContent")e[k]=v;else e.setAttribute(k,v)}for(const k of kids.flat())if(k!=null&&k!==false)e.append(k);return e}
@@ -337,25 +340,29 @@ function needName(){const w=$("#who");if(w.value.trim().length>1)return true;con
 // what this screen is: alone on this computer, linked to the website, or the website itself
 function mode(){const m=$("#mode"),o=S.server?S.org&&S.org.name:meta.server?"Relié au site":client()?"Sur cet ordinateur":"";m.hidden=!o;m.textContent=o||""}
 
+// what the program is doing now: files on their way, then documents being read
+let sending=0;const wheel=c=>h("span",{class:"wheel "+(c||""),"aria-hidden":"true"}),waiting=(t,p)=>h("div",{class:"empty",role:"status"},wheel("big"),h("h2",{},t),h("p",{},p));
 async function loadMeta(){meta=await api("meta");const s=$("#client"),v=s.value||localStorage.client;
   if(changed("clients",meta.clients)){s.replaceChildren(...meta.clients.map(c=>h("option",{value:c.id},c.name)));if(meta.clients.some(c=>c.id===v))s.value=v}
   const c=meta.clients.find(c=>c.id===s.value),n=$("#note"),q=count("queued"),todo=count("review,error"),ok=count("approved");n.hidden=!c||c.ai&&c.data_class!=="synthetic";
   n.textContent=!c?"":c.data_class==="synthetic"?"Société de test : données fictives.":"PDF et scans sont lus sans IA : leurs données sont à vérifier de plus près. Les XML Peppol ne sont pas concernés.";
   if(S.user&&S.user.short){n.hidden=false;n.textContent="Votre mot de passe est trop facile à deviner. Changez-le dans Réglages, Personnes : même nom, nouveau mot de passe."}
   if(meta.stuck.length){n.hidden=false;n.textContent="Fichiers non traités dans inbox (type refusé, vide ou trop volumineux) : "+meta.stuck.slice(0,5).join(", ")+(meta.stuck.length>5?"...":"")}
-  for(const[id,text,on]of[["#add",q?`Lecture en cours : ${q}`:"XML Peppol, PDF, scan ou photo",!todo&&!ok],["#review",todo?many(todo,"facture à valider","factures à valider"):"Rien à valider",!!todo],["#export",ok?many(ok,"facture prête","factures prêtes"):"Aucune facture prête",!!ok]]){$(id+" small").textContent=text;$(id).className=on?"todo":""}
+  for(const[id,text,on]of[["#add",sending?`Envoi en cours : ${many(sending,"fichier","fichiers")}`:q?`Lecture en cours : ${many(q,"facture","factures")}`:"XML Peppol, PDF, scan ou photo",!todo&&!ok],["#review",todo?many(todo,"facture à valider","factures à valider"):"Rien à valider",!!todo],["#export",ok?many(ok,"facture prête","factures prêtes"):"Aucune facture prête",!!ok]]){$(id+" small").textContent=text;$(id).className=on?"todo":""}
+  $("#add").classList.toggle("busy",!!(sending||q));
   $("#news").hidden=!meta.update;
   const w=c&&meta.winbooks[c.id],W=$("#wb");W.textContent=!w||!w.folder?"Relier à Winbooks":w.error?"Winbooks : à vérifier":w.by_hand?"Winbooks lu le "+new Date(w.at).toLocaleDateString("fr-BE",{day:"numeric",month:"numeric"}):"Winbooks à jour";W.className=!w||!w.folder?"":w.error?"bad":"ok";
   $("#sync").hidden=!w||!w.folder;if(!$("#sync").busy)$("#sync").disabled=!c;if(w&&w.at)W.title="Dernière lecture : "+new Date(w.at).toLocaleString("fr-BE");
   for(const b of["#add","#review","#export","#vat","#plan","#wb"])$(b).disabled=!c;
   if(changed("tabs",[tab,s.value,meta.counts]))$("#tabs").replaceChildren(...TABS.map(([k,l])=>h("button",{role:"tab","aria-selected":String(k===tab),onclick:safe(()=>go(k))},l,h("br"),String(count(k)))))}
 async function go(k){if(!leave())return;tab=k;await refresh(true)}
-async function refresh(first){await loadMeta();if(document.body.classList.contains("linked")&&!meta.server)first=true;document.body.classList.toggle("linked",!!meta.server);if(!S.server&&(boot??=meta.version)!==meta.version&&!dirty)return location.reload();mode();document.body.classList.toggle("start",!meta.server&&!client());if(meta.server){started=false;return hub()}if(!client()){started=false;return welcome()}if(!started){started=first=true}$("#panel").hidden=false;docs=await api(`docs?client=${encodeURIComponent(client())}&status=${tab}`);
-  if(changed("list",[docs,tab])){let last;$("#list").replaceChildren(...(docs.length?docs.flatMap(d=>{const g=d.status==="error"?"red":d.colour||"red",head=tab===TABS[0][0]&&g!==last&&h("h2",{},GROUP[g]);last=g;return[head,h("button",{class:"item","aria-current":String(cur&&cur.id===d.id),onclick:safe(()=>open(d.id))},
-    h("span",{class:"pill "+g,title:"Score sur 100"},String(d.score??"?")),h("b",{},(d.direction==="sale"?d.customer:d.supplier)||d.file),h("span",{class:"num"},eur(d.total)),
-    h("small",{},d.status==="error"?"Fichier illisible":d.arrived?(d.docnumber?d.docnumber+" · ":"")+{oui:"Dans Winbooks",non:"Pas encore dans Winbooks",pris:"Numéro déjà pris dans Winbooks"}[d.arrived]:`${d.direction==="sale"?"Vente":"Achat"} ${d.number||"sans numéro"}`),h("small",{class:"num"},dmy(d.docdate)))].filter(Boolean)})
+async function refresh(first){await loadMeta();if(document.body.classList.contains("linked")&&!meta.server)first=true;document.body.classList.toggle("linked",!!meta.server);if(!S.server&&(boot??=meta.version)!==meta.version&&!dirty)return location.reload();mode();document.body.classList.toggle("start",!meta.server&&!client());if(meta.server){started=false;return hub()}if(!client()){started=false;return welcome()}if(!started){started=first=true}$("#panel").hidden=false;docs=await api(`docs?client=${encodeURIComponent(client())}&status=${tab===TABS[0][0]?tab+",queued":tab}`);docs=[...docs.filter(d=>d.status==="queued"),...docs.filter(d=>d.status!=="queued")];
+  if(changed("list",[docs,tab])){let last;$("#list").replaceChildren(...(docs.length?docs.flatMap(d=>{const wait=d.status==="queued",g=wait?"wait":d.status==="error"?"red":d.colour||"red",head=tab===TABS[0][0]&&g!==last&&h("h2",{},GROUP[g]);last=g;return[head,h("button",{class:"item","aria-current":String(cur&&cur.id===d.id),onclick:safe(()=>open(d.id))},
+    h("span",{class:"pill "+g,title:wait?"Lecture en cours":"Score sur 100"},wait?wheel():String(d.score??"?")),h("b",{},!wait&&(d.direction==="sale"?d.customer:d.supplier)||d.file),h("span",{class:"num"},eur(d.total)),
+    h("small",{},wait?"Lecture en cours...":d.status==="error"?"Fichier illisible":d.arrived?(d.docnumber?d.docnumber+" · ":"")+{oui:"Dans Winbooks",non:"Pas encore dans Winbooks",pris:"Numéro déjà pris dans Winbooks"}[d.arrived]:`${d.direction==="sale"?"Vente":"Achat"} ${d.number||"sans numéro"}`),h("small",{class:"num"},dmy(d.docdate)))].filter(Boolean)})
     :[h("p",{class:"empty"},"Aucune facture ici.")]))}
-  if(first)docs.length?await open(docs[0].id):blank()}
+  const was=cur&&cur.status==="queued"&&docs.find(d=>d.id===cur.id);
+  if(first)docs.length?await open((docs.find(d=>d.status!=="queued")||docs[0]).id):blank();else if(was&&was.status!=="queued")await open(cur.id)}
 function welcome(){const v=$("#view"),pc=S.server&&meta.pc.on;if(!changed("welcome",[S,meta.pc])&&v.querySelector(".first"))return;
   const box=(t,p,...k)=>v.replaceChildren(h("div",{class:"first"},h("h2",{},t),h("p",{},p),...k.filter(Boolean)));
   if(pc)return box("Vos sociétés arrivent",meta.pc.old?"Mettez d'abord à jour le programme sur le PC de Winbooks. Ses sociétés arriveront ensuite ici toutes seules.":"Le PC de Winbooks est relié. Cette page se met à jour toute seule.",...companyRows(meta.pc.companies),S.admin&&meta.pc.companies.some(c=>c.state==="twice")&&h("button",{class:"main",onclick:safe(()=>auto())},"Choisir le bon dossier"));
@@ -405,6 +412,7 @@ async function open(id){if(!leave())return;if(!cur||cur.id!==id)delete fold.data
 function drawView(){const v=$("#view"),f=cur.fields;v.scrollTop=0;
   const imgs=Array.from({length:cur.pages},(_,n)=>h("img",{src:`/api/docs/${cur.id}/page/${n}`,alt:`Page ${n+1} de ${cur.file}. Cliquer pour agrandir`,onclick:()=>v.classList.toggle("zoom")}));
   if(imgs.length&&cur.format!=="ubl")return v.replaceChildren(...imgs);
+  if(cur.status==="queued")return v.replaceChildren(waiting("Lecture en cours",cur.file));
   if(!f)return v.replaceChildren(h("p",{class:"empty"},"Aperçu indisponible : "+cur.file));
   v.replaceChildren(h("div",{class:"sheet"},h("p",{},"Contenu du fichier Peppol (XML), qui est l'original légal"+(imgs.length?". Le PDF joint est en dessous.":".")),h("h3",{},`${KIND[f.doc_kind]} ${f.number||""}`),
     h("p",{},`De : ${f.supplier.name||""} (${f.supplier.vat||"sans TVA"})`,h("br"),`À : ${f.customer.name||""} (${f.customer.vat||"sans TVA"})`,h("br"),`Date : ${dmy(f.date)}   Échéance : ${dmy(f.due_date)}`),
@@ -414,8 +422,9 @@ function drawView(){const v=$("#view"),f=cur.fields;v.scrollTop=0;
 // a part that can be folded; what the person opened or closed stays that way
 function part(key,title,open,...kids){const d=h("details",{open:fold[key]??open},h("summary",{onclick:()=>fold[key]=!d.open},title),...kids);return d}
 function draw(){drawView();const p=$("#panel"),r=cur.result,f=cur.fields,ro=cur.status!=="review";
-  if(!r)return p.replaceChildren(h("p",{class:"empty"},"Lecture en cours..."));
-  const say=r.colour==="green"?"Tout concorde. Un coup d'œil suffit.":r.can_approve&&r.colour==="red"?"Points confirmés. Vous pouvez valider.":r.colour==="orange"?"Lisible et équilibré. Vérifiez les points ci-dessous.":"Problème à résoudre avant de valider.";
+  if(!r)return p.replaceChildren(waiting("Le programme lit cette facture","Un XML prend quelques secondes. Un PDF ou un scan prend environ 20 secondes, parfois plus si l'IA est très demandée. La page se met à jour toute seule."));
+  const reds=r.checks.filter(c=>c.colour==="red"&&!c.confirmed),tick=reds.length>0&&reds.every(c=>c.confirmable);
+  const say=r.colour==="green"?"Tout concorde. Un coup d'œil suffit.":r.can_approve&&r.colour==="red"?"Points confirmés. Vous pouvez valider.":r.colour==="orange"?"Lisible et équilibré. Vérifiez les points ci-dessous.":tick?"La lecture est finie. Cochez "+(reds.length>1?"les points rouges":"le point rouge")+" ci-dessous après vérification, ou corrigez.":"La lecture est finie. Un problème est à corriger avant de valider.";
   const body=h("div",{class:"body"},h("div",{class:"verdict "+(r.can_approve&&r.colour==="red"?"orange":r.colour)},h("strong",{},String(r.score),h("small",{},"sur 100")),h("div",{},h("b",{},say),
     h("small",{},cur.format==="ubl"?"Lu dans le fichier Peppol, sans IA":cur.readers&&cur.readers[0]!=="local"?"Lu par IA, contrôlé sur cet ordinateur":"Lu uniquement sur cet ordinateur"))));
   const boxes=[];
@@ -453,7 +462,7 @@ function draw(){drawView();const p=$("#panel"),r=cur.result,f=cur.fields,ro=cur.
       for(const[k,e]of Object.entries(I)){const[a,b]=k.split("."),old=(b?f[a][b]:f[a])??"";if(e.value!==old)put(k,e.value||null)}
       if(V.changed())x.vat_lines=V.value();if(N.changed())x.lines=N.value();
       const c={};L.forEach(({s},n)=>{if(s.touched&&s.value)c[n]=s.value});const b={};if(Object.keys(x).length)b.fields=x;if(Object.keys(c).length)b.concepts=c;if(sit.value!==(cur.human.situation||""))b.situation=sit.value;await save(b);toast("Corrections enregistrées")})},"Enregistrer et recalculer")}
-  var btnOk=h("button",{class:"main",disabled:!r.can_approve,onclick:safe(async()=>{if(!needName())return;try{await api(`docs/${cur.id}/approve`,{seal:cur.seal})}catch(e){const id=cur.id;cur=await api("docs/"+id);draw();throw e}toast("Facture validée");await next()})},r.can_approve?"Valider":"Validation bloquée");
+  var btnOk=h("button",{class:"main",disabled:!r.can_approve,onclick:safe(async()=>{if(!needName())return;try{await api(`docs/${cur.id}/approve`,{seal:cur.seal})}catch(e){const id=cur.id;cur=await api("docs/"+id);draw();throw e}toast("Facture validée");await next()})},r.can_approve?"Valider":tick?"Cochez d'abord "+(reds.length>1?"les points rouges":"le point rouge"):"À corriger avant de valider");
   body.append(part("log",`Historique (${cur.audit.length})`,false,h("table",{},cur.audit.map(a=>h("tr",{},h("td",{},new Date(a.at).toLocaleString("fr-BE")),h("td",{},a.who),h("td",{},a.action))))));
   const foot=h("footer",{}),row=docs.find(d=>d.id===cur.id);
   if(!ro)foot.append(...[btnSave,btnOk].filter(Boolean));
@@ -465,7 +474,7 @@ async function save(b){await api(`docs/${cur.id}/edit`,b);dirty=false;const y=$(
 async function next(){const i=docs.findIndex(d=>d.id===cur.id);dirty=false;await refresh();docs.length?await open(docs[Math.min(Math.max(i,0),docs.length-1)].id):blank()}
 function dialog(title,content,ok,fn){const d=$("#dlg");if(d.dataset.login)return;d.close();d.className="";d.replaceChildren(h("h3",{},title),...content.filter(Boolean),h("menu",{},h("button",{class:ok?"":"main",onclick:()=>d.close()},ok?"Annuler":"Fermer"),ok&&h("button",{class:"main",onclick:safe(async()=>{await fn();d.close()})},ok)));d.showModal()}
 function askReject(){const i=h("input",{"aria-label":"Motif",placeholder:"Motif, par exemple : doublon du n° 24"});dialog("Rejeter cette facture ?",[h("p",{},"Elle ne sera pas comptabilisée. Vous pourrez la rouvrir."),i],"Rejeter",async()=>{await api(`docs/${cur.id}/reject`,{reason:i.value});toast("Facture rejetée");await next()});i.focus()}
-async function upload(files){if(!files.length||!client())return;const fd=new FormData();for(const f of files)fd.append("files",f);const r=await api("upload/"+client(),fd);toast([many(r.added,"facture ajoutée","factures ajoutées")+(r.already?`, ${many(r.already,"déjà présente","déjà présentes")}`:""),...r.refused].join(". "),r.refused.length>0);if(r.added&&tab!==TABS[0][0])await go(TABS[0][0]);else await refresh()}
+async function upload(files){if(!files.length||!client())return;const fd=new FormData();for(const f of files)fd.append("files",f);let r;sending+=files.length;try{await loadMeta();r=await api("upload/"+client(),fd)}finally{sending-=files.length;await loadMeta().catch(()=>{})}toast([many(r.added,"facture ajoutée","factures ajoutées")+(r.already?`, ${many(r.already,"déjà présente","déjà présentes")}`:""),...r.refused].join(". "),r.refused.length>0);if(r.added&&tab!==TABS[0][0])await go(TABS[0][0]);else await refresh()}
 
 // ---- server mode: login. On one's own computer S.server is false and nothing of this appears
 let S={server:false,user:null,setup:false};
@@ -604,7 +613,8 @@ $("#vat").onclick=()=>{const y=new Date(),a=h("input",{type:"date",value:`${y.ge
   a.onchange=b.onchange=show;dialog("Grilles TVA",[h("p",{},"À comparer avec la déclaration préparée par Winbooks. Rien n'est envoyé."),h("div",{class:"f"},h("label",{},"Du",a),h("label",{},"Au",b)),o]);show()};
 onbeforeunload=e=>{if(dirty)e.preventDefault()};
 safe(()=>start().catch(e=>{document.body.classList.remove("wait");throw e}))();
-setInterval(()=>{if(!dirty&&!$("#dlg").open&&!document.hidden)safe(()=>refresh(!cur&&docs.length===0))()},4000);
+// every 4 seconds, every second while documents are being read
+let beat=0,looking=false;setInterval(async()=>{const q=meta&&count("queued");if(looking||++beat%4&&!q||dirty&&!q||$("#dlg").open||document.hidden)return;looking=true;try{await safe(()=>refresh(!cur&&docs.length===0))()}finally{looking=false}},1000);
 </script>
 </body>
 </html>
